@@ -17,17 +17,25 @@ pub(crate) enum Error {
     RateLimited,
     Unreachable,
     InvalidResponse,
+    /// Any other non-success HTTP status. Kept distinct from `Unreachable` so a
+    /// rejected request is not reported as a network failure.
+    Status(u16),
 }
 
 impl Error {
-    pub(crate) fn message(self) -> &'static str {
+    pub(crate) fn message(self) -> String {
         match self {
-            Self::Unauthorized => "Plex declined the session. Sign in again if it has expired.",
-            Self::Forbidden => "Plex denied this action. Check the profile PIN or permissions.",
-            Self::Expired => "This sign-in attempt has expired.",
-            Self::RateLimited => "Plex is limiting requests. Try again shortly.",
-            Self::Unreachable => "Could not reach Plex. Try again.",
-            Self::InvalidResponse => "Plex returned an unexpected response.",
+            Self::Unauthorized => {
+                "Plex declined the session. Sign in again if it has expired.".into()
+            }
+            Self::Forbidden => {
+                "Plex denied this action. Check the profile PIN or permissions.".into()
+            }
+            Self::Expired => "This sign-in attempt has expired.".into(),
+            Self::RateLimited => "Plex is limiting requests. Try again shortly.".into(),
+            Self::Unreachable => "Could not reach Plex. Try again.".into(),
+            Self::InvalidResponse => "Plex returned an unexpected response.".into(),
+            Self::Status(status) => format!("Plex rejected the request (HTTP {status})."),
         }
     }
 }
@@ -81,6 +89,14 @@ struct ProfileList {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Authorization {
+    auth_token: Option<String>,
+}
+
+/// Response of `POST /api/v2/auth/token`. Plex documents the field as
+/// `auth_token`, unlike the PIN exchange, which returns `authToken`.
+#[derive(Deserialize)]
+struct TokenGrant {
+    #[serde(alias = "authToken")]
     auth_token: Option<String>,
 }
 
@@ -223,10 +239,10 @@ impl Plex {
             decode(send(self.request(Method::GET, format!("{CLOUD}/api/v2/auth/nonce"))).await?)
                 .await?;
         let proof = self.proof(&nonce.nonce)?;
-        let auth: Authorization = decode(
+        let auth: TokenGrant = decode(
             send(
                 self.request(Method::POST, format!("{CLOUD}/api/v2/auth/token"))
-                    .json(&json!({"deviceJWT": proof.as_str()})),
+                    .json(&refresh_body(&proof)),
             )
             .await?,
         )
@@ -369,6 +385,12 @@ impl Plex {
     }
 }
 
+/// Body of `POST /api/v2/auth/token`. The refresh exchange takes the signed
+/// device JWT as `jwt`; only the PIN exchange uses the `deviceJWT` query name.
+fn refresh_body(proof: &str) -> Value {
+    json!({ "jwt": proof })
+}
+
 fn server_from_resource(resource: Resource) -> Option<Server> {
     let token = Zeroizing::new(resource.access_token.filter(|value| !value.is_empty())?);
     if resource.client_identifier.is_empty()
@@ -436,7 +458,7 @@ async fn decode<T: DeserializeOwned>(response: Response) -> Result<T> {
         StatusCode::UNAUTHORIZED => Err(Error::Unauthorized),
         StatusCode::FORBIDDEN => Err(Error::Forbidden),
         StatusCode::TOO_MANY_REQUESTS => Err(Error::RateLimited),
-        _ => Err(Error::Unreachable),
+        status => Err(Error::Status(status.as_u16())),
     }
 }
 
@@ -508,6 +530,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sections.media_container.directory[0].id, "1");
+    }
+
+    #[test]
+    fn refresh_exchange_uses_documented_field_names() {
+        let body = refresh_body("signed-device-jwt");
+        assert_eq!(body, json!({"jwt": "signed-device-jwt"}));
+        let grant: TokenGrant = serde_json::from_str(r#"{"auth_token":"renewed"}"#).unwrap();
+        assert_eq!(grant.auth_token.as_deref(), Some("renewed"));
+        let grant: TokenGrant = serde_json::from_str(r#"{"authToken":"renewed"}"#).unwrap();
+        assert_eq!(grant.auth_token.as_deref(), Some("renewed"));
+    }
+
+    #[test]
+    fn unexpected_status_is_not_reported_as_unreachable() {
+        assert_eq!(
+            Error::Status(400).message(),
+            "Plex rejected the request (HTTP 400)."
+        );
+        assert_ne!(Error::Status(400), Error::Unreachable);
     }
 
     #[test]

@@ -227,7 +227,7 @@ impl App {
 }
 
 fn plex_error(error: plex::Error) -> String {
-    error.message().into()
+    error.message()
 }
 
 fn storage_error() -> String {
@@ -303,7 +303,8 @@ impl App {
                 pending.poll_after = Instant::now() + Duration::from_secs(15);
                 Ok(None)
             }
-            Err(plex::Error::Unreachable) => {
+            // A server-side failure while polling is transient, as before.
+            Err(plex::Error::Unreachable | plex::Error::Status(500..)) => {
                 pending.poll_after = Instant::now() + Duration::from_secs(6);
                 Ok(None)
             }

@@ -85,7 +85,9 @@ try {
     if (expiry) {
       console.log("Unclaimed Plex attempt started. Waiting for its real deadline.");
       const expiryStatus = "document.querySelector('[role=alert]')?.textContent?.includes('expired') && !document.querySelector('.attempt')";
-      await until(() => evaluate(expiryStatus), "the real Plex QR deadline", 930_000);
+      // A 15-minute wait spans many WebView evaluations; one slow evaluation in a
+      // hidden window must not end the run before the real deadline is observed.
+      await until(() => evaluate(expiryStatus).catch(() => undefined), "the real Plex QR deadline", 930_000);
       await evaluate("[...document.querySelectorAll('button')].find((item) => item.textContent === 'Scan QR code').click()");
       await until(() => evaluate("document.querySelector('.attempt img')?.src.startsWith('data:image/png')"), "a new QR code after expiry");
       console.log("Unclaimed live Plex QR attempt expired and a fresh attempt started.");
