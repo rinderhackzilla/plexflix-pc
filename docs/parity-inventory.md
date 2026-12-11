@@ -39,7 +39,7 @@
 
 | Android function | Row | Windows state | Gap or blocker |
 | --- | --- | --- | --- |
-| Continue Watching from the PMS hub with On Deck fallback | PF-06 | Complete | Live check S1. |
+| Continue Watching from the PMS hub with On Deck fallback, with progress and remaining time | PF-06 | Complete | Live check S1. |
 | Recently Added with section fallbacks, series/seasons/episodes | PF-06 | Complete | Episodes of one season collapse into the season with a count of new episodes. Live check S1. |
 | Home hero from trending with fallback (`HomeHeroUseCase`) | PF-06, PF-19 | Partial | Local fallback only (first started title with a backdrop, then the newest one). Trending from Seerr, Plex Discover and Trakt needs Stage 4. |
 | Personalized recommendations (`HomeRowPolicy`, recommendation ranking) | PF-06 | Partial | The PMS's own section hubs are shown, without Android's ranking, which is not documented. Which hub identifiers count as recommendations still needs a live check. |

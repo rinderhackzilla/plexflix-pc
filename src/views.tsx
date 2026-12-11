@@ -483,7 +483,10 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
     item.year,
     item.contentRating,
     minutes(item.duration) > 0 && t("details.minutes", { n: minutes(item.duration) }),
+    item.type === "show" && item.childCount && t("details.seasonsCount", { n: item.childCount }),
     item.leafCount && item.type !== "episode" && t("details.episodesCount", { n: item.leafCount }),
+    item.leafCount && item.type !== "episode" && item.leafCount > (item.viewedLeafCount ?? 0) && (item.viewedLeafCount ?? 0) > 0
+      && t("details.unwatchedCount", { n: item.leafCount - (item.viewedLeafCount ?? 0) }),
   ].filter(Boolean).join(" · ");
   const badges = [...qualityBadges(item), ...(item.versions.length > 1 ? [`${item.versions.length} ${t("details.versions")}`] : [])];
   const facts: [string, string][] = [

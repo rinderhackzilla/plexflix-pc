@@ -37,7 +37,7 @@ const en = {
   "home.continue": "Continue Watching",
   "home.recent": "Recently Added",
   "home.empty": "Nothing here yet.",
-  "library.all": "Library",
+  "library.all": "All",
   "library.collections": "Collections",
   "library.sort": "Sort",
   "library.genre": "Genre",
@@ -70,13 +70,16 @@ const en = {
   "details.episode": "Episode {n}",
   "details.minutes": "{n} min",
   "details.left": "{n} min left",
-  "details.episodesCount": "{n} episodes",
+  "card.watched": "watched",
+  "details.seasonsCount": "{n} season|{n} seasons",
+  "details.unwatchedCount": "{n} unwatched",
+  "details.episodesCount": "{n} episode|{n} episodes",
   "search.placeholder": "Search films and series",
   "search.none": "No results for “{query}”.",
   "search.hint": "Type to search your libraries.",
   "search.keys": "Enter opens the best match, Arrow Down moves to the results, Escape clears.",
   "search.top": "Best match",
-  "search.count": "{n} results",
+  "search.count": "{n} result|{n} results",
   "search.movies": "Films",
   "search.shows": "Series",
   "search.seasons": "Seasons",
@@ -119,13 +122,13 @@ const en = {
   "nav.discover": "Discover",
   "home.featured": "Featured",
   "home.details": "Details",
-  "home.newEpisodes": "{n} new episodes",
+  "home.newEpisodes": "{n} new episode|{n} new episodes",
   "common.more": "More",
   "common.less": "Less",
   "common.scrollLeft": "Scroll left",
   "common.scrollRight": "Scroll right",
   "library.overview": "Overview",
-  "library.count": "{n} titles",
+  "library.count": "{n} title|{n} titles",
   "library.hubsEmpty": "Your server lists no recommendations for this library.",
   "details.nextUp": "Up next",
   "details.extras": "Trailers and extras",
@@ -217,7 +220,7 @@ const de: Record<Key, string> = {
   "home.continue": "Weiterschauen",
   "home.recent": "Neu hinzugefügt",
   "home.empty": "Hier ist noch nichts.",
-  "library.all": "Bibliothek",
+  "library.all": "Alle",
   "library.collections": "Sammlungen",
   "library.sort": "Sortierung",
   "library.genre": "Genre",
@@ -250,13 +253,16 @@ const de: Record<Key, string> = {
   "details.episode": "Folge {n}",
   "details.minutes": "{n} Min.",
   "details.left": "noch {n} Min.",
-  "details.episodesCount": "{n} Folgen",
+  "card.watched": "gesehen",
+  "details.seasonsCount": "{n} Staffel|{n} Staffeln",
+  "details.unwatchedCount": "{n} ungesehen",
+  "details.episodesCount": "{n} Folge|{n} Folgen",
   "search.placeholder": "Filme und Serien suchen",
   "search.none": "Keine Ergebnisse für „{query}“.",
   "search.hint": "Tippe, um deine Bibliotheken zu durchsuchen.",
   "search.keys": "Eingabe öffnet den besten Treffer, Pfeil nach unten springt zu den Ergebnissen, Escape leert das Feld.",
   "search.top": "Bester Treffer",
-  "search.count": "{n} Ergebnisse",
+  "search.count": "{n} Ergebnis|{n} Ergebnisse",
   "search.movies": "Filme",
   "search.shows": "Serien",
   "search.seasons": "Staffeln",
@@ -299,7 +305,7 @@ const de: Record<Key, string> = {
   "nav.discover": "Entdecken",
   "home.featured": "Im Fokus",
   "home.details": "Details",
-  "home.newEpisodes": "{n} neue Folgen",
+  "home.newEpisodes": "{n} neue Folge|{n} neue Folgen",
   "common.more": "Mehr",
   "common.less": "Weniger",
   "common.scrollLeft": "Nach links blättern",
@@ -374,6 +380,11 @@ export type Translate = (key: Key, values?: Record<string, string | number>) => 
 export function translator(language: Language): Translate {
   return (key, values) => {
     let text = dictionaries[language][key] ?? en[key] ?? key;
+    // "one|other" plural forms; German and English need only these two.
+    if (values && "n" in values && text.includes("|")) {
+      const [one, other] = text.split("|");
+      text = String(values.n) === "1" ? one : other;
+    }
     for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value));
     return text;
   };

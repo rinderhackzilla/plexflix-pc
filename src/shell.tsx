@@ -450,6 +450,8 @@ export function Card({ item, context, wide, continueWatching, onOpen }: {
     : item.type === "season" ? (item.newEpisodes ? `${item.title} · ${t("home.newEpisodes", { n: item.newEpisodes })}` : item.title)
     : item.year ? String(item.year) : "";
   const progress = item.viewOffset && item.duration ? Math.min(100, (item.viewOffset / item.duration) * 100) : 0;
+  const left = item.viewOffset && item.duration ? Math.max(1, Math.round((item.duration - item.viewOffset) / 60000)) : 0;
+  const detail = continueWatching && left > 0 ? [subtitle, t("details.left", { n: left })].filter(Boolean).join(" · ") : subtitle;
   const unwatchedCount = item.leafCount ? item.leafCount - (item.viewedLeafCount ?? 0) : 0;
   const labels = versionLabels(item);
 
@@ -459,7 +461,7 @@ export function Card({ item, context, wide, continueWatching, onOpen }: {
   }
 
   return <button className={wide ? "card-item wide" : "card-item"} data-key={key ?? undefined} disabled={!key}
-    aria-label={[title, subtitle, watched(item) && t("details.markUnwatched").length ? "✓" : ""].filter(Boolean).join(", ")}
+    aria-label={[title, detail, watched(item) ? t("card.watched") : "", labels.length ? labels.join(", ") : ""].filter(Boolean).join(", ")}
     onClick={() => { if (onOpen) onOpen(); else if (key) context.open({ name: "details", key }); }}
     onContextMenu={(event) => { event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); }}
     onKeyDown={(event) => {
@@ -474,6 +476,6 @@ export function Card({ item, context, wide, continueWatching, onOpen }: {
       {progress > 0 && <span className="progress"><span style={{ width: `${progress}%` }} /></span>}
     </span>
     <span className="card-title">{title}</span>
-    {subtitle && <span className="card-subtitle">{subtitle}</span>}
+    {detail && <span className="card-subtitle">{detail}</span>}
   </button>;
 }

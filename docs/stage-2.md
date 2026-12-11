@@ -6,7 +6,7 @@
 
 - **Shell.** Frosted sidebar with icons: Home, Discover, Search, the server's libraries, Settings and the active profile; an icon rail below 1080 px and a top bar below 760 px. The single server opens by itself when a profile has exactly one. The opening screen shows the wordmark.
 - **Chromatic environment.** The background light follows the artwork of the hero or the open details page (average of its saturated pixels, darkened until light text keeps 7:1 contrast) and falls back to the Plexflix color elsewhere. The artwork protocol allows the WebView to read the pixels; no credential is involved.
-- **Home.** Hero (first started title with a backdrop, else the newest one; trending sources follow in Stage 4), Continue Watching (PMS hub, falling back to On Deck), Recently Added with the episodes of one season grouped into the season and a count of new episodes, and up to eight recommendation hubs from the movie and series libraries' own PMS hubs. Each section loads and fails on its own; failing hubs are left out.
+- **Home.** Hero (first started title with a backdrop, else the newest one; trending sources follow in Stage 4), Continue Watching with progress and remaining time (PMS hub, falling back to On Deck), Recently Added with the episodes of one season grouped into the season and a count of new episodes, and up to eight recommendation hubs from the movie and series libraries' own PMS hubs. Each section loads and fails on its own; failing hubs are left out.
 - **Libraries.** Library overview from the PMS section hubs, the All grid with paging, sort, genre, unwatched and alphabet jumps, and Collections with collection pages. The tab, sort and filters are remembered per library. Repeated items are dropped while paging. Cards outside the viewport are skipped by layout and paint (`content-visibility`). Music and photo libraries are listed but not mixed into film and series browsing (PF-07).
 - **Details.** Backdrop, clear logo with text fallback, metadata, quality and audio badges, expandable synopsis, facts (genres, director, writer, studio, country, release date, rating), seasons, episode list with progress and the next-up episode highlighted, next-up button, cast linking to person pages, extras (listed; playing them needs ADR-007), versions and similar titles.
 - **Person pages (PF-09).** Portrait and the person's films and series in every movie and series library, newest first. The biography needs Seerr (Stage 4).
@@ -45,7 +45,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 
 ## Verification
 
-In the cloud environment on 2026-12-11, not on Windows: Clippy with warnings denied for `x86_64-pc-windows-msvc`, `cargo fmt --check`, 34 offline Rust tests in a Linux harness (5 live tests ignored), 9 Node tests for the pure frontend helpers (`npm test`), TypeScript and Vite build. The UI was not run: no Windows build, no WebView and no PMS were available.
+In the cloud environment on 2026-12-11, not on Windows: Clippy with warnings denied for `x86_64-pc-windows-msvc`, `cargo fmt --check`, 34 offline Rust tests in a Linux harness (5 live tests ignored), 10 Node tests for the pure frontend helpers and translations (`npm test`), TypeScript and Vite build. The UI was not run: no Windows build, no WebView and no PMS were available.
 
 ## Live checks
 
