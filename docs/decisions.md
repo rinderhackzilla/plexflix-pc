@@ -42,7 +42,7 @@ ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. 
 
 **Consequence.** The 19 parity feature areas remain the functional baseline. Maintain the unresolved scope register, approve each proposed removal or deferral before implementing the affected feature, and verify the installed reference baseline when available. The Android reference remains read-only.
 
-**Clarification (owner, 2026-12-11).** Plexflix for Windows is the Windows version of the Android app, not a new or reduced Plex client. The Android app is the authoritative functional reference, and its features are carried over as completely as is sensible. Interaction is adapted to mouse, keyboard and desktop; the feature set is not reduced. Seerr/Jellyseerr stays, and Trakt stays part of the parity review. No integration is ranked lower because it sits outside the Plex core, and no feature is removed, deferred or classified as not relevant without the owner's explicit approval.
+**Clarification (owner, 2026-12-11).** Plexflix for Windows is the Windows version of the Android app, not a new or reduced Plex client. The Android app is the authoritative functional reference, and its features are carried over as completely as is sensible. Interaction is adapted to mouse, keyboard and desktop; the feature set is not reduced. Seerr/Jellyseerr stays. *Corrected by the owner on 2026-12-12:* Trakt is not a requirement. No integration is ranked lower because it sits outside the Plex core, and no feature is removed, deferred or classified as not relevant without the owner's explicit approval.
 
 ## ADR-006 · Opt-in Seerr HTTP on a private LAN
 

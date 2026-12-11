@@ -12,7 +12,7 @@
 - **Person pages (PF-09).** Portrait and the person's films and series in every movie and series library, newest first. The biography needs Seerr (Stage 4).
 - **Discover.** The three documented sections (trending, popular films, My Requests) with their source state and a link to the connection settings.
 - **Search.** Debounced PMS search; films, series, then episodes with translated headings and counts; the best exact title match as a larger card; Enter opens it, Arrow Down moves to the results, Escape clears.
-- **Settings.** Sections Account, Connections, Player and audio, Design, About. Connections holds the server with its connection check, the Requests endpoint check (classifies an address against the LAN HTTP policy of ADR-006, shows the warning and confirmation for private HTTP and rejects public HTTP; it stores and contacts nothing) and the Trakt state.
+- **Settings.** Sections Account, Connections, Player and audio, Design, About. Connections holds the server with its connection check, the Requests endpoint check (classifies an address against the LAN HTTP policy of ADR-006, shows the warning and confirmation for private HTTP and rejects public HTTP; it stores and contacts nothing).
 - **Context actions (PF-10).** Right-click, the context-menu key or Shift+F10 on a card or episode: mark watched or unwatched, remove from Continue Watching, go to series or season.
 - **Keyboard.** Arrow keys move between cards within a row, grid or episode list and to the nearest card of the next row; Alt+Left, the mouse back button and Backspace go back with scroll position and focus restored; Ctrl+F opens search.
 - **Artwork.** Posters and backdrops come through the `art` protocol: Rust asks the PMS photo transcoder for the needed size (PNG for title logos), the PMS credential never reaches the WebView, and the in-memory cache (96 MB) is scoped to the profile and server.
@@ -32,7 +32,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 | PF-09 | Person page with credits from the libraries done. Biography (Seerr) and trailers open. |
 | PF-10 | Done; live check S4. |
 | PF-11 | Plex part with best match and keyboard flow done. Suggested start rows and Seerr results open (Stage 4). |
-| PF-12–PF-14, PF-19 | Stage 4. Prepared: endpoint classification for Seerr in Settings (ADR-006), TMDB ids read from the PMS GUIDs, and the exact TMDB/media-type matching with confirmed absence only for a complete catalog (`matching.rs`, tested). The Seerr client, sessions and Trakt are not started; Trakt waits for the owner's Android configuration. |
+| PF-12–PF-14, PF-19 | Stage 4. Prepared: endpoint classification for Seerr in Settings (ADR-006), TMDB ids read from the PMS GUIDs, and the exact TMDB/media-type matching with confirmed absence only for a complete catalog (`matching.rs`, tested). The Seerr client and sessions are not started. |
 | PF-15–PF-17 | Stage 3, after ADR-007. |
 | PF-18 | Settings sections, language and connection check done. Further settings follow with playback and Stage 4. |
 

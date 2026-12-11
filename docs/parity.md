@@ -22,7 +22,7 @@ The [source audit](android-reference.md) identifies the two 0.9.1 snapshots and 
 | PF-16 | Audio language/preferences, track choice, external and embedded subtitles, delay and size, playback stats and output-device information (`TrackSelectionPanel`, `SubtitleDelay`, `SubtitleSize`, `AudioOutput`). | Preserve track intent, size and synchronization, including in-window/fullscreen controls. Use the Windows spike to verify hardware decoding, HDR/SDR, subtitle support and HDMI audio passthrough. Show the actual selected endpoint and measured playback capabilities. | 3 |
 | PF-17 | Resume/restart, Plex timeline and scrobble, ±10s jump, chapter and episode controls, intro/credits skip and auto-skip, autoplay/next countdown (`PlaybackSyncController`, `ResumePolicy`, chapter/skip/next policies). | Preserve Plex-owned progress, manual skip and opt-in automatic skip, episode transitions and cancellable countdown. Verify the default three-second countdown, its one-to-ten-second setting, missing markers, specials/season boundaries, end-of-series and teardown. | 3 |
 | PF-18 | Hierarchical settings for Player, Audio, Connections, Theme and About; library pins and reconnect; debug diagnostics (`SettingsScreen`, `SettingsHierarchy`, `SettingsRepository`). | Desktop settings preserve appearance, DE/EN, preferred audio language, original/bandwidth quality presets, autoplay/countdown, subtitle size, auto-skip and per-profile connection choices. Preserve sanitized troubleshooting and review diagnostics visibility. | 1–5 |
-| PF-19 | Trending source selection/fallback and supplemental Plex online metadata, Seerr, Trakt and TMDB artwork (`ExternalTrendingRepositoryImpl`, `HomeHeroUseCase`). | Trakt stays as on Android. Carry over its setup and use as the Android app implements them, with the owner's existing Trakt configuration. Validate equivalent provider capabilities and keep fallback and personal/media status boundaries. | 4 |
+| PF-19 | Trending source selection/fallback and supplemental Plex online metadata, Seerr and TMDB artwork (`ExternalTrendingRepositoryImpl`, `HomeHeroUseCase`). | Carry over trending from Seerr and Plex Discover with its fallback, Plex online metadata and TMDB artwork as the Android app uses them. Validate equivalent provider capabilities and keep fallback and personal/media status boundaries. | 4 |
 
 ## Implementation status
 
@@ -30,11 +30,11 @@ Stage 2 progress per row is tracked in [stage-2.md](stage-2.md#parity-progress).
 
 ## Personal-relevance classification
 
-**Status: approved by the owner on 2026-12-11, revised the same day after the owner's clarification that Seerr/Jellyseerr and Trakt are part of the existing Plexflix experience.** The classification orders work only. Every class is required for parity: nothing is optional, removed, deferred or not relevant, and every row keeps its acceptance criteria and stage until the owner decides otherwise.
+**Status: approved by the owner on 2026-12-11, revised the same day after the owner's clarification that Seerr/Jellyseerr is part of the existing Plexflix experience, and corrected on 2026-12-12: Trakt is not a requirement.** The classification orders work only. Every class is required for parity: nothing is optional, removed, deferred or not relevant, and every row keeps its acceptance criteria and stage until the owner decides otherwise.
 
 | Class | Meaning | Rows |
 | --- | --- | --- |
-| Core | Used every day; must be reliable before the owner switches to Plexflix for Windows. Includes the Seerr/Jellyseerr and Trakt integrations. | PF-01, PF-02, PF-03 (Primary Profile and remembered profile), PF-04, PF-05, PF-06, PF-07, PF-08, PF-11, PF-12, PF-13, PF-14, PF-15, PF-16, PF-17, PF-19 |
+| Core | Used every day; must be reliable before the owner switches to Plexflix for Windows. Includes the Seerr/Jellyseerr integration. | PF-01, PF-02, PF-03 (Primary Profile and remembered profile), PF-04, PF-05, PF-06, PF-07, PF-08, PF-11, PF-12, PF-13, PF-14, PF-15, PF-16, PF-17, PF-19 |
 | Important | Used regularly; required at parity, may follow the core rows within the same stage. | PF-09, PF-10, PF-18 |
 | Live acceptance when available | Implemented and kept in the baseline; accepted live once a matching profile exists on the owner's account. | PF-03 protected and managed Home profiles |
 
@@ -54,7 +54,7 @@ Stage 2 progress per row is tracked in [stage-2.md](stage-2.md#parity-progress).
 | PF-02 and PF-18 · PMS setup | Verify whether the deployed Android build exposes manual PMS entry or only discovered servers. Confirm the equivalent secure Windows workflow if manual entry is in use. |
 | PF-04 and PF-05 · Platform behavior | Confirm desktop equivalents for Android exit confirmation, sidebar/focus gestures and startup/back-stack behavior. Confirm which developer-only TV probes have a user-facing Windows diagnostic equivalent. |
 | PF-07 and PF-18 · Planned personalization | Confirm whether library icons and screensaver are product requirements beyond the implemented Android baseline. |
-| PF-09 and PF-19 · Provider integrations | Trakt and online extras stay in parity as on Android. Before Stage 4, read the owner's Trakt configuration and provider access from the Android installation, and test the user-facing paths when a provider is unavailable. This settles implementation details only, not whether the features exist. |
+| PF-09 and PF-19 · Provider integrations | Online extras and the trending sources stay in parity as on Android. Before Stage 4, read the provider access from the Android installation, and test the user-facing paths when a provider is unavailable. This settles implementation details only, not whether the features exist. |
 | PF-12 through PF-14 · Seerr | Confirm whether API-key/admin or local login, a popular-series row, or watchlist automation were exposed in the installed reference. Preserve any shipped behavior. |
 | PF-15 through PF-17 · Playback services and formats | Confirm the applicability of server play queues, MediaSession/display refresh and advanced audio enhancements from historical plans. Review any unsupported Dolby Vision, HDR, passthrough or subtitle case individually after evaluation. |
 

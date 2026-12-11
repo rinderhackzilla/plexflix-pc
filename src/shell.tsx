@@ -352,10 +352,6 @@ function Settings(props: Parameters<typeof Shell>[0] & { initial?: SettingsSecti
             </dl>
           </section>
           <RequestsSettings />
-          <section className="settings-group">
-            <h2>{t("settings.trakt")}</h2>
-            <p className="muted">{t("settings.traktPending")}</p>
-          </section>
         </>}
         {section === "player" && <section className="settings-group">
           <h2>{t("settings.player")} · {t("settings.audio")}</h2>
