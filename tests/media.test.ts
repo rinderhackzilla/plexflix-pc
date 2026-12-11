@@ -2,7 +2,7 @@
 // test runner with type stripping; no extra dependencies).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ambientColor, contrastRatio, gridStep, qualityBadges, resolutionLabel, titleLogo, tmdbId, versionLabels } from "../src/media.ts";
+import { ambientColor, contrastRatio, exactMatch, gridStep, qualityBadges, resolutionLabel, searchOrder, titleLogo, tmdbId, unique, versionLabels } from "../src/media.ts";
 import type { Version } from "../src/api.ts";
 
 const version = (overrides: Partial<Version>): Version => ({
@@ -57,4 +57,25 @@ test("grid steps stay inside the grid", () => {
   assert.equal(gridStep("ArrowDown", 0, 5, 0), null);
   assert.equal(gridStep("End", 0, 5, 3), 4);
   assert.equal(gridStep("Enter", 0, 5, 3), null);
+});
+
+test("paged items keep their first position only", () => {
+  const items = [{ ratingKey: "1" }, { ratingKey: "2" }, { ratingKey: "1" }, { ratingKey: null }, { ratingKey: null }];
+  assert.deepEqual(unique(items).map((item) => item.ratingKey), ["1", "2", null, null]);
+});
+
+test("search shows films, series and episodes in that order", () => {
+  const hubs = [{ kind: "episode" }, { kind: "collection" }, { kind: "show" }, { kind: "movie" }];
+  assert.deepEqual(searchOrder(hubs).map((hub) => hub.kind), ["movie", "show", "episode", "collection"]);
+});
+
+test("the best match needs the exact title, not an episode", () => {
+  const items = [
+    { title: "Amélie", type: "episode" },
+    { title: "Die fabelhafte Welt der Amélie", type: "movie" },
+    { title: "Amelie!", type: "movie" },
+  ];
+  assert.equal(exactMatch(items, "amelie")?.title, "Amelie!");
+  assert.equal(exactMatch(items, "Welt"), null);
+  assert.equal(exactMatch(items, "  "), null);
 });

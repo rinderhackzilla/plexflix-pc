@@ -122,3 +122,29 @@ export function gridStep(key: string, index: number, count: number, columns: num
     default: return null;
   }
 }
+
+/** Items in their first position; later repeats of the same key are dropped. */
+export function unique<T extends { ratingKey: string | null }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (!item.ratingKey) return true;
+    if (seen.has(item.ratingKey)) return false;
+    seen.add(item.ratingKey);
+    return true;
+  });
+}
+
+/** Search result order: films, then series, then episodes, then anything else the PMS adds. */
+const SEARCH_ORDER = ["movie", "show", "season", "episode"];
+export function searchOrder<T extends { kind: string | null }>(hubs: T[]): T[] {
+  const rank = (kind: string | null) => { const index = SEARCH_ORDER.indexOf(kind ?? ""); return index < 0 ? SEARCH_ORDER.length : index; };
+  return [...hubs].sort((a, b) => rank(a.kind) - rank(b.kind));
+}
+
+/** The result whose title equals the query (ignoring case, accents and punctuation), if any. */
+export function exactMatch<T extends { title: string; type: string }>(items: T[], query: string): T | null {
+  const fold = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const wanted = fold(query);
+  if (!wanted) return null;
+  return items.find((item) => item.type !== "episode" && fold(item.title) === wanted) ?? null;
+}

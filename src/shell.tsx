@@ -1,6 +1,7 @@
 import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Assessment, type Failure, type Item, type Snapshot, artwork, asFailure, call, playable, watched } from "./api";
 import { type Language, describe, useI18n } from "./i18n";
+import { setAmbient } from "./chromatic";
 import { gridStep, versionLabels } from "./media";
 import { CollectionView, DetailsView, DiscoverView, HomeView, LibraryView, PersonView, SearchView } from "./views";
 
@@ -23,6 +24,8 @@ export type MenuAction = "watched" | "unwatched" | "removeContinue" | "show" | "
 
 export type Context = {
   epoch: number;
+  /** Profile and server the views read for; data of another identity is never shown. */
+  identity: string;
   open: (view: View) => void;
   /** Reports a failed catalog read; returns the text to show. */
   fail: (failure: unknown) => Failure;
@@ -155,6 +158,19 @@ export function Shell(props: {
     });
   }, []);
 
+  // A profile or server change starts over at Home: the history, library state
+  // and search text belonged to the previous context. (A reconnect bumps only the epoch.)
+  const identity = `${session.activeProfile ?? ""}|${session.activeServer ?? ""}`;
+  useEffect(() => {
+    // Also covers a new sign-in after a profile switch, when the shell mounts again.
+    if (sessionStorage.getItem("plexflix.identity") === identity) return;
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith("plexflix.")) sessionStorage.removeItem(key);
+    sessionStorage.setItem("plexflix.identity", identity);
+    restoring.current = null;
+    setMenu(null);
+    setStack((entries) => entries.length === 1 && entries[0].view.name === "home" ? entries : [{ view: { name: "home" }, scroll: 0, focus: null }]);
+  }, [identity]);
+
   const fail = useCallback((error: unknown) => {
     const failure = asFailure(error);
     onFailure(failure);
@@ -208,8 +224,8 @@ export function Shell(props: {
   }, [back, open]);
 
   const context = useMemo<Context>(
-    () => ({ epoch: props.epoch, open, fail, menu: showMenu, changed, ready }),
-    [props.epoch, open, fail, showMenu, changed, ready],
+    () => ({ epoch: props.epoch, identity, open, fail, menu: showMenu, changed, ready }),
+    [props.epoch, identity, open, fail, showMenu, changed, ready],
   );
   const view = current.view;
   const viewKey = JSON.stringify(view);
@@ -295,7 +311,7 @@ function Settings(props: Parameters<typeof Shell>[0] & { initial?: SettingsSecti
   const { t } = useI18n();
   const { session, ready } = props;
   const [section, setSection] = useState<SettingsSection>(props.initial ?? "account");
-  useEffect(() => { ready(); }, [ready]);
+  useEffect(() => { setAmbient(null); ready(); }, [ready]);
   const profile = session.profiles.find((item) => item.uuid === session.activeProfile);
   const server = session.servers.find((item) => item.id === session.activeServer);
   const sections: [SettingsSection, string][] = [

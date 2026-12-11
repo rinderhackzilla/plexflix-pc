@@ -296,3 +296,20 @@ button.person:hover img, button.person:focus-visible img { transform: scale(1.05
   .ambient, .hero-art, .backdrop { display: none; }
   .nav.active { outline: 2px solid CanvasText; }
 }
+
+/* Search */
+.search-field { position: relative; width: min(680px, 100%); }
+.search-field .search-box { width: 100%; margin-bottom: 6px; padding-right: 52px; }
+.spinner { position: absolute; right: 18px; top: 18px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #ffffff30; border-top-color: var(--accent); animation: spin 800ms linear infinite; }
+.results { transition: opacity var(--fast) var(--ease); }
+.results.stale { opacity: .55; }
+.top-card { display: grid; grid-template-columns: 120px 1fr; gap: 20px; align-items: start; width: min(720px, 100%); padding: 12px; text-align: left; font-weight: 400; background: #ffffff0a; border-color: var(--line); }
+.top-card:hover { background: #ffffff14; }
+.top-card .poster { aspect-ratio: 2 / 3; }
+.top-text { display: grid; gap: 6px; }
+.top-text strong { font-size: 22px; letter-spacing: -.02em; }
+.top-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-2); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Large libraries: the WebView skips layout and paint of cards outside the viewport. */
+.grid > .card-item { content-visibility: auto; contain-intrinsic-size: auto 176px auto 300px; }

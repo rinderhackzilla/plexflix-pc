@@ -26,7 +26,7 @@ The [source audit](android-reference.md) identifies the two 0.9.1 snapshots and 
 
 ## Implementation status
 
-Stage 2 progress per row is tracked in [stage-2.md](stage-2.md#parity-progress).
+Stage 2 progress per row is tracked in [stage-2.md](stage-2.md#parity-progress). The [parity inventory](parity-inventory.md) breaks every row down into screens, functions, interactions and states with their current Windows state.
 
 ## Personal-relevance classification
 

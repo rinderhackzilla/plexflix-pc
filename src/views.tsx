@@ -1,11 +1,11 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type Browse, type Choice, type Credits, type Details, type Failure, type Filters, type Home, type Hub, type Item, type Library, type Page,
   SORTS, artwork, call, playable, watched,
 } from "./api";
 import { setAmbient, useAmbient } from "./chromatic";
 import { type Translate, describe, useI18n } from "./i18n";
-import { qualityBadges, titleLogo } from "./media";
+import { exactMatch, qualityBadges, searchOrder, titleLogo, unique } from "./media";
 import { Card, type Context, type MenuAction } from "./shell";
 
 const PAGE = 60;
@@ -18,9 +18,12 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[], context: Context) {
   const [error, setError] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const shown = useRef(false);
+  const identity = useRef(context.identity);
   useEffect(() => {
     let active = true;
     setError(null);
+    // After a profile or server change the old data belongs to someone else.
+    if (identity.current !== context.identity) { identity.current = context.identity; setData(null); }
     load().then((value) => {
       if (!active) return;
       setData(value);
@@ -28,7 +31,7 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[], context: Context) {
     }).catch((failure) => { if (active) setError(context.fail(failure)); });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, attempt, context.epoch, context.changed]);
+  }, [...deps, attempt, context.epoch, context.identity, context.changed]);
   return { data, error, retry: () => setAttempt((value) => value + 1) };
 }
 
@@ -240,7 +243,8 @@ function PagedGrid({ fetch, resetKey, context, start = 0, onOpen, onTotal }: {
         onTotal?.(page.total ?? null);
         if (end || loaded.length >= target) break;
       }
-      setItems((previous) => replace ? loaded : [...previous, ...loaded]);
+      // A title added or removed while paging shifts later pages; keep each item once.
+      setItems((previous) => unique(replace ? loaded : [...previous, ...loaded]));
       setNext(position + (loaded.length === 0 ? PAGE : 0));
       if (!shown.current) { shown.current = true; requestAnimationFrame(() => context.ready()); }
     } catch (failure) {
@@ -661,16 +665,66 @@ export function SearchView({ context }: { context: Context }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, attempt, context.epoch, context.changed]);
 
+  const ordered = hubs ? searchOrder(hubs) : null;
+  const top = ordered ? exactMatch(ordered.flatMap((hub) => hub.items), query) : null;
+  const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const heading = (hub: Hub) => {
+    const known: Record<string, Parameters<Translate>[0]> = { movie: "search.movies", show: "search.shows", season: "search.seasons", episode: "search.episodes" };
+    return known[hub.kind] ? t(known[hub.kind]) : hub.title;
+  };
+  const count = ordered?.reduce((sum, hub) => sum + hub.items.length, 0) ?? 0;
+
+  function onKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); }
+    else if (event.key === "ArrowDown") {
+      const first = results.current?.querySelector<HTMLElement>(".card-item");
+      if (first) { event.preventDefault(); first.focus(); }
+    } else if (event.key === "Enter") {
+      const target = top ?? ordered?.[0]?.items[0];
+      if (target?.ratingKey) { event.preventDefault(); context.open({ name: "details", key: target.ratingKey }); }
+    }
+  }
+
   return <section className="search">
     <h1 className="visually-hidden" tabIndex={-1}>{t("nav.search")}</h1>
-    <input className="search-box" type="search" autoFocus value={query} placeholder={t("search.placeholder")}
-      aria-label={t("nav.search")} onChange={(event) => setQuery(event.target.value)} />
+    <div className="search-field">
+      <input ref={input} className="search-box" type="search" autoFocus value={query} placeholder={t("search.placeholder")}
+        aria-label={t("nav.search")} aria-describedby="search-help" onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} />
+      {loading && <span className="spinner" aria-hidden="true" />}
+    </div>
+    <p id="search-help" className="muted small">{t("search.keys")}</p>
     {error && <Problem error={error} retry={() => setAttempt((value) => value + 1)} />}
     {!query.trim() && <p className="muted">{t("search.hint")}</p>}
     {loading && !hubs && <Loading><RowSkeleton /></Loading>}
-    {hubs && hubs.length === 0 && !loading && <Empty>{t("search.none", { query: query.trim() })}</Empty>}
-    {hubs?.map((hub) => <Row key={`${hub.kind}-${hub.title}`} title={hub.title}>
-      {hub.items.map((item) => <Card key={item.ratingKey} item={item} context={context} />)}
-    </Row>)}
+    {ordered && ordered.length === 0 && !loading && <Empty>{t("search.none", { query: query.trim() })}</Empty>}
+    {ordered && count > 0 && <p className="visually-hidden" role="status">{t("search.count", { n: count })}</p>}
+    <div ref={results} className={loading ? "results stale" : "results"}>
+      {top && <section className="top-result">
+        <h2>{t("search.top")}</h2>
+        <TopResult item={top} context={context} />
+      </section>}
+      {ordered?.map((hub) => <Row key={`${hub.kind}-${hub.title}`} title={`${heading(hub)} · ${hub.items.length}`}>
+        {hub.items.map((item) => <Card key={item.ratingKey} item={item} context={context} wide={item.type === "episode"} />)}
+      </Row>)}
+    </div>
   </section>;
+}
+
+/** The exact title match, larger, with its summary. */
+function TopResult({ item, context }: { item: Item; context: Context }) {
+  const { t } = useI18n();
+  const key = item.ratingKey;
+  const meta = [item.year, item.type === "movie" ? t("search.movie") : item.type === "show" ? t("search.show") : null,
+    item.contentRating].filter(Boolean).join(" · ");
+  return <button className="top-card" data-key={key ? `top-${key}` : undefined} disabled={!key}
+    onClick={() => key && context.open({ name: "details", key })}
+    onContextMenu={(event) => { event.preventDefault(); context.menu(item, { x: event.clientX, y: event.clientY }); }}>
+    <span className="poster">{item.thumb ? <img alt="" src={artwork(item.thumb, 200, 300)} /> : <span className="placeholder" aria-hidden="true">{item.title.slice(0, 1)}</span>}</span>
+    <span className="top-text">
+      <strong>{item.title}</strong>
+      {meta && <span className="meta">{meta}</span>}
+      {item.summary && <span className="top-summary">{item.summary}</span>}
+    </span>
+  </button>;
 }
