@@ -6,6 +6,7 @@ compile_error!("Plexflix targets Windows 11 x64");
 mod app;
 mod catalog;
 mod host;
+mod matching;
 mod plex;
 mod seerr;
 mod storage;

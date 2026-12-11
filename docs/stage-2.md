@@ -32,7 +32,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 | PF-09 | Person page with credits from the libraries done. Biography (Seerr) and trailers open. |
 | PF-10 | Done; live check S4. |
 | PF-11 | Plex part with best match and keyboard flow done. Suggested start rows and Seerr results open (Stage 4). |
-| PF-12–PF-14, PF-19 | Stage 4. Endpoint classification for Seerr is in Settings; the production Seerr client and Trakt are not started. |
+| PF-12–PF-14, PF-19 | Stage 4. Prepared: endpoint classification for Seerr in Settings (ADR-006), TMDB ids read from the PMS GUIDs, and the exact TMDB/media-type matching with confirmed absence only for a complete catalog (`matching.rs`, tested). The Seerr client, sessions and Trakt are not started; Trakt waits for the owner's Android configuration. |
 | PF-15–PF-17 | Stage 3, after ADR-007. |
 | PF-18 | Settings sections, language and connection check done. Further settings follow with playback and Stage 4. |
 
@@ -45,7 +45,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 
 ## Verification
 
-In the cloud environment on 2026-12-11, not on Windows: Clippy with warnings denied for `x86_64-pc-windows-msvc`, `cargo fmt --check`, 34 offline Rust tests in a Linux harness (5 live tests ignored), 10 Node tests for the pure frontend helpers and translations (`npm test`), TypeScript and Vite build. The UI was not run: no Windows build, no WebView and no PMS were available.
+In the cloud environment on 2026-12-11, not on Windows: Clippy with warnings denied for `x86_64-pc-windows-msvc`, `cargo fmt --check`, 36 offline Rust tests in a Linux harness (5 live tests ignored), 10 Node tests for the pure frontend helpers and translations (`npm test`), TypeScript and Vite build. The UI was not run: no Windows build, no WebView and no PMS were available.
 
 ## Live checks
 

@@ -53,7 +53,7 @@
 | Library pins per server and profile | PF-07 | Blocked | Needs schema migration 003, planned after the Stage 1 live checks L0–L5 pass. |
 | Context actions watched, unwatched, remove from Continue Watching, go to series or season | PF-10 | Complete | Live check S4. |
 | Seerr endpoint, LAN HTTP policy, connection test, Plex SSO, session | PF-12 | Partial | Endpoint classification is built and tested (HTTPS, private HTTP with warning and confirmation, public HTTP rejected). Connecting, credentials and sessions are Stage 4 and keep ADR-006. |
-| Requests, request status and exact TMDB matching | PF-13, PF-14 | Partial | TMDB ids are read from the PMS GUIDs for exact matching later. Everything else is Stage 4. |
+| Requests, request status and exact TMDB matching | PF-13, PF-14 | Partial | Exact matching by TMDB id and media type is built and tested: absence is confirmed only for a complete catalog, anything else stays unknown. Request status, requesting and the Seerr client are Stage 4. |
 | Trakt trending source | PF-19 | Blocked | The owner's Trakt configuration must first be read from the Android installation (matrix scope register). |
 | Playback, tracks, subtitles, timeline, skip and autoplay | PF-15–PF-17 | Blocked | ADR-007. |
 | German and English | PF-04 | Complete | Live check S7. |
