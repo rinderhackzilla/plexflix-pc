@@ -71,28 +71,32 @@ try {
     });
   }
 
-  const heading = await until(() => evaluate("document.querySelector('h1')?.textContent"), "shell and initial IPC");
-  if (!["Connect to Plex", "Choose a profile", "Your libraries"].includes(heading)) {
+  // Screens are identified by data attributes so the check works in German and English.
+  const screen = await until(
+    () => evaluate("document.querySelector('[data-screen]:not([data-screen=opening])')?.dataset.screen"),
+    "shell and initial IPC",
+  );
+  if (!["signin", "profile", "server", "shell"].includes(screen)) {
     throw new Error("Unexpected Plexflix shell state");
   }
   console.log("Packaged WebView rendered and initial Rust IPC passed.");
 
   const expiry = process.argv.includes("--live-expiry");
   if (process.argv.includes("--live-qr") || expiry) {
-    if (heading !== "Connect to Plex") throw new Error("Live QR acceptance requires a signed-out app profile.");
-    await evaluate("[...document.querySelectorAll('button')].find((item) => item.textContent === 'Scan QR code').click()");
+    if (screen !== "signin") throw new Error("Live QR acceptance requires a signed-out app profile.");
+    await evaluate("document.querySelector('[data-action=qr]').click()");
     await until(() => evaluate("document.querySelector('.attempt img')?.src.startsWith('data:image/png')"), "a live Plex QR code");
     if (expiry) {
       console.log("Unclaimed Plex attempt started. Waiting for its real deadline.");
-      const expiryStatus = "document.querySelector('[role=alert]')?.textContent?.includes('expired') && !document.querySelector('.attempt')";
+      const expiryStatus = "!!document.querySelector('[role=alert][data-code=attemptExpired]') && !document.querySelector('.attempt')";
       // A 15-minute wait spans many WebView evaluations; one slow evaluation in a
       // hidden window must not end the run before the real deadline is observed.
       await until(() => evaluate(expiryStatus).catch(() => undefined), "the real Plex QR deadline", 930_000);
-      await evaluate("[...document.querySelectorAll('button')].find((item) => item.textContent === 'Scan QR code').click()");
+      await evaluate("document.querySelector('[data-action=qr]').click()");
       await until(() => evaluate("document.querySelector('.attempt img')?.src.startsWith('data:image/png')"), "a new QR code after expiry");
       console.log("Unclaimed live Plex QR attempt expired and a fresh attempt started.");
     }
-    await evaluate("[...document.querySelectorAll('button')].find((item) => item.textContent === 'Cancel').click()");
+    await evaluate("document.querySelector('[data-action=cancel]').click()");
     await until(() => evaluate("!document.querySelector('.attempt') && !document.querySelector('button:disabled')"), "sign-in cancellation");
     console.log("Live Plex QR rendered and cancellation passed.");
   }
