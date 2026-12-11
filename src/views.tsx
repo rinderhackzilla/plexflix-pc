@@ -1,12 +1,16 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  type Browse, type Choice, type Details, type Failure, type Filters, type Home, type Hub, type Item, type Library, type Page,
+  type Browse, type Choice, type Credits, type Details, type Failure, type Filters, type Home, type Hub, type Item, type Library, type Page,
   SORTS, artwork, call, playable, watched,
 } from "./api";
-import { describe, useI18n } from "./i18n";
+import { setAmbient, useAmbient } from "./chromatic";
+import { type Translate, describe, useI18n } from "./i18n";
+import { qualityBadges, titleLogo } from "./media";
 import { Card, type Context, type MenuAction } from "./shell";
 
 const PAGE = 60;
+/** Most items a grid reloads at once to restore the scroll position after going back. */
+const RESTORE_LIMIT = 600;
 
 /** Loads data for a view, ignores results that arrive after the view changed. */
 function useLoad<T>(load: () => Promise<T>, deps: unknown[], context: Context) {
@@ -28,18 +32,144 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[], context: Context) {
   return { data, error, retry: () => setAttempt((value) => value + 1) };
 }
 
+/** Per-view state that survives going to details and back. */
+function useRemembered<T extends object>(key: string, initial: T): [T, (update: (previous: T) => T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = sessionStorage.getItem(key);
+      return saved ? { ...initial, ...JSON.parse(saved) } as T : initial;
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => { sessionStorage.setItem(key, JSON.stringify(value)); }, [key, value]);
+  return [value, setValue];
+}
+
 function Problem({ error, retry }: { error: Failure; retry: () => void }) {
   const { t } = useI18n();
   return <p className="notice" role="alert"><span>{describe(t, error)}</span>
     <button className="quiet" onClick={retry}>{t("common.retry")}</button></p>;
 }
 
-function Row({ title, children, error, retry }: { title: string; children: ReactNode; error?: Failure; retry?: () => void }) {
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty"><p>{children}</p></div>;
+}
+
+function RowSkeleton({ wide, count = 7 }: { wide?: boolean; count?: number }) {
+  return <section className="row" aria-hidden="true">
+    <span className="skeleton skeleton-title" />
+    <div className="row-items">
+      {Array.from({ length: count }, (_, index) => <span key={index} className={wide ? "skeleton card-skeleton wide" : "skeleton card-skeleton"} />)}
+    </div>
+  </section>;
+}
+
+function GridSkeleton({ count = 12 }: { count?: number }) {
+  return <div className="grid" aria-hidden="true">
+    {Array.from({ length: count }, (_, index) => <span key={index} className="skeleton card-skeleton grid-skeleton" />)}
+  </div>;
+}
+
+function Loading({ children }: { children: ReactNode }) {
   const { t } = useI18n();
+  return <div role="status" aria-live="polite"><span className="visually-hidden">{t("common.loading")}</span>{children}</div>;
+}
+
+/** A horizontal row with arrow-key navigation and scroll buttons for the mouse. */
+function Row({ title, children, error, retry, empty }: {
+  title: string;
+  children: ReactNode;
+  error?: Failure;
+  retry?: () => void;
+  empty?: boolean;
+}) {
+  const { t } = useI18n();
+  const strip = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const update = useCallback(() => {
+    const element = strip.current;
+    if (!element) return;
+    setEdges({ start: element.scrollLeft <= 4, end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 4 });
+  }, []);
+  useEffect(() => {
+    const element = strip.current;
+    if (!element) return;
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [update, children]);
+  function scroll(direction: number) {
+    const element = strip.current;
+    if (!element) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    element.scrollBy({ left: direction * element.clientWidth * 0.85, behavior: smooth ? "smooth" : "auto" });
+  }
   return <section className="row">
     <h2>{title}</h2>
-    {error && retry ? <Problem error={error} retry={retry} /> : <div className="row-items">{children}</div>}
-    {!error && Array.isArray(children) && children.length === 0 && <p className="muted">{t("home.empty")}</p>}
+    {error && retry ? <Problem error={error} retry={retry} /> : empty
+      ? <p className="muted">{t("home.empty")}</p>
+      : <div className="row-frame">
+        {!edges.start && <button className="row-scroll start" tabIndex={-1} aria-label={t("common.scrollLeft")} onClick={() => scroll(-1)}>‹</button>}
+        <div className="row-items" ref={strip} data-nav-group="row" onScroll={update}>{children}</div>
+        {!edges.end && <button className="row-scroll end" tabIndex={-1} aria-label={t("common.scrollRight")} onClick={() => scroll(1)}>›</button>}
+      </div>}
+  </section>;
+}
+
+/** The title logo of an item, with the title as text when there is none or it fails to load. */
+function TitleLogo({ item, title }: { item: Item; title: string }) {
+  const logo = titleLogo(item);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [logo]);
+  if (!logo || failed) return <>{title}</>;
+  return <img className="title-logo" src={artwork(logo, 560, 220)} alt={title} onError={() => setFailed(true)} />;
+}
+
+function minutes(milliseconds: number | null | undefined) {
+  return milliseconds ? Math.round(milliseconds / 60_000) : 0;
+}
+
+function displayTitle(item: Item) {
+  return item.type === "episode" ? item.grandparentTitle ?? item.title : item.type === "season" ? item.parentTitle ?? item.title : item.title;
+}
+
+function episodeLabel(item: Item, t: Translate) {
+  return [
+    item.parentIndex != null && t("details.season", { n: item.parentIndex }),
+    item.index != null && t("details.episode", { n: item.index }),
+    item.title,
+  ].filter(Boolean).join(" · ");
+}
+
+function Hero({ item, context }: { item: Item; context: Context }) {
+  const { t } = useI18n();
+  const title = displayTitle(item);
+  useAmbient(artwork(item.art, 48, 27));
+  const left = item.viewOffset && item.duration ? minutes(item.duration - item.viewOffset) : 0;
+  const key = item.ratingKey;
+  const meta = [
+    item.type === "episode" && episodeLabel(item, t),
+    item.type !== "episode" && item.year,
+    item.contentRating,
+    item.type === "movie" && minutes(item.duration) > 0 && t("details.minutes", { n: minutes(item.duration) }),
+    item.genres.slice(0, 3).map((genre) => genre.tag).join(", "),
+  ].filter(Boolean).join(" · ");
+  return <section className="hero" aria-label={t("home.featured")}>
+    <div className="hero-art" style={{ backgroundImage: `url("${artwork(item.art, 1600, 900)}")` }} aria-hidden="true" />
+    <div className="hero-body">
+      <p className="eyebrow">{t("home.featured")}</p>
+      <h2 className="hero-title"><TitleLogo item={item} title={title} /></h2>
+      {meta && <p className="meta">{meta}</p>}
+      {item.summary && <p className="hero-summary">{item.summary}</p>}
+      <div className="actions">
+        <button disabled title={t("details.playPending")}>
+          ▶ {left > 0 ? `${t("details.resume")} · ${t("details.left", { n: left })}` : t("details.play")}
+        </button>
+        {key && <button className="quiet" data-key={`hero-${key}`} onClick={() => context.open({ name: "details", key })}>{t("home.details")}</button>}
+      </div>
+    </div>
   </section>;
 }
 
@@ -50,30 +180,36 @@ export function HomeView({ context }: { context: Context }) {
   useEffect(() => {
     const failed = data?.continueWatching.error ?? data?.recentlyAdded.error;
     if (failed) context.fail(failed);
+    if (data && !data.hero) setAmbient(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
   return <>
-    <h1 tabIndex={-1}>{t("nav.home")}</h1>
+    <h1 className="visually-hidden" tabIndex={-1}>{t("nav.home")}</h1>
     {error && <Problem error={error} retry={retry} />}
-    {!data && !error && <p role="status">{t("common.loading")}</p>}
+    {!data && !error && <Loading><span className="skeleton hero-skeleton" /><RowSkeleton wide /><RowSkeleton /></Loading>}
     {data && <>
-      <Row title={t("home.continue")} error={data.continueWatching.error} retry={retry}>
+      {data.hero && <Hero item={data.hero} context={context} />}
+      <Row title={t("home.continue")} error={data.continueWatching.error} retry={retry} empty={data.continueWatching.items.length === 0}>
         {data.continueWatching.items.map((item) => <Card key={item.ratingKey} item={item} context={context} wide continueWatching />)}
       </Row>
-      <Row title={t("home.recent")} error={data.recentlyAdded.error} retry={retry}>
+      <Row title={t("home.recent")} error={data.recentlyAdded.error} retry={retry} empty={data.recentlyAdded.items.length === 0}>
         {data.recentlyAdded.items.map((item) => <Card key={item.ratingKey} item={item} context={context} />)}
       </Row>
+      {data.recommendations.map((hub) => <Row key={hub.identifier || hub.title} title={hub.title}>
+        {hub.items.map((item) => <Card key={item.ratingKey} item={item} context={context} />)}
+      </Row>)}
     </>}
   </>;
 }
 
-/** A grid that loads further pages as the end comes into view. */
-function PagedGrid({ fetch, resetKey, context, start = 0, onOpen }: {
+/** A grid that loads further pages as its end comes into view. */
+function PagedGrid({ fetch, resetKey, context, start = 0, onOpen, onTotal }: {
   fetch: (start: number, size: number) => Promise<Page>;
   resetKey: string;
   context: Context;
   start?: number;
   onOpen?: (item: Item) => (() => void) | undefined;
+  onTotal?: (total: number | null) => void;
 }) {
   const { t } = useI18n();
   const [items, setItems] = useState<Item[]>([]);
@@ -84,61 +220,88 @@ function PagedGrid({ fetch, resetKey, context, start = 0, onOpen }: {
   const sentinel = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
   const shown = useRef(false);
+  const memory = `plexflix.grid.${resetKey}|${start}`;
 
-  const load = useCallback((from: number, replace: boolean) => {
+  /** Loads from `from` until at least `target` items are there or the listing ends. */
+  const load = useCallback(async (from: number, replace: boolean, target = PAGE) => {
     const current = ++generation.current;
     setLoading(true);
     setError(null);
-    fetch(from, PAGE).then((page) => {
-      if (current !== generation.current) return;
-      setItems((previous) => replace ? page.items : [...previous, ...page.items]);
-      setTotal(page.total);
-      setNext(from + page.items.length + (page.items.length === 0 ? PAGE : 0));
-      if (page.items.length === 0 && page.total == null) setTotal(from);
-      if (!shown.current) { shown.current = true; context.ready(); }
-    }).catch((failure) => {
+    let loaded: Item[] = [];
+    let position = from;
+    try {
+      for (;;) {
+        const page = await fetch(position, Math.min(200, Math.max(PAGE, target - loaded.length)));
+        if (current !== generation.current) return;
+        loaded = [...loaded, ...page.items];
+        position += page.items.length;
+        const end = page.items.length === 0 || (page.total != null && position >= page.total);
+        setTotal(page.total ?? (end ? position : null));
+        onTotal?.(page.total ?? null);
+        if (end || loaded.length >= target) break;
+      }
+      setItems((previous) => replace ? loaded : [...previous, ...loaded]);
+      setNext(position + (loaded.length === 0 ? PAGE : 0));
+      if (!shown.current) { shown.current = true; requestAnimationFrame(() => context.ready()); }
+    } catch (failure) {
       if (current === generation.current) setError(context.fail(failure));
-    }).finally(() => { if (current === generation.current) setLoading(false); });
-  }, [fetch, context]);
+    } finally {
+      if (current === generation.current) setLoading(false);
+    }
+  }, [fetch, context, onTotal]);
 
   useEffect(() => {
     setItems([]);
     setTotal(null);
     setNext(start);
-    load(start, true);
+    const saved = Number(sessionStorage.getItem(memory) ?? 0) || 0;
+    void load(start, true, Math.min(RESTORE_LIMIT, Math.max(PAGE, saved)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, start, context.epoch, context.changed]);
+
+  useEffect(() => { if (items.length) sessionStorage.setItem(memory, String(items.length)); }, [items.length, memory]);
 
   const done = total != null && next >= total;
   useEffect(() => {
     const element = sentinel.current;
     if (!element || done || loading || error) return;
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) load(next, false);
-    }, { rootMargin: "600px" });
+      if (entries.some((entry) => entry.isIntersecting)) void load(next, false);
+    }, { rootMargin: "800px" });
     observer.observe(element);
     return () => observer.disconnect();
   }, [done, loading, error, next, load]);
 
   return <>
-    <div className="grid">
+    {items.length === 0 && loading && !error && <Loading><GridSkeleton /></Loading>}
+    <div className="grid" data-nav-group="grid">
       {items.map((item, index) => <Card key={`${item.ratingKey}-${index}`} item={item} context={context} onOpen={onOpen?.(item)} />)}
     </div>
-    {error && <Problem error={error} retry={() => load(next, items.length === 0)} />}
-    {!error && loading && <p role="status">{t("common.loading")}</p>}
-    {!error && !loading && done && items.length === 0 && <p className="muted">{t("library.empty")}</p>}
+    {error && <Problem error={error} retry={() => void load(next, items.length === 0)} />}
+    {!error && loading && items.length > 0 && <p className="muted small" role="status">{t("common.loading")}</p>}
+    {!error && !loading && done && items.length === 0 && <Empty>{t("library.empty")}</Empty>}
     <div ref={sentinel} className="sentinel" />
   </>;
 }
 
+type LibraryTab = "overview" | "all" | "collections";
+type LibraryState = { tab: LibraryTab; browse: Browse; start: number; chosen: boolean };
+
 export function LibraryView({ context, library }: { context: Context; library?: Library }) {
-  const { t } = useI18n();
-  const [tab, setTab] = useState<"all" | "collections">("all");
-  const [browse, setBrowse] = useState<Browse>({ sort: "titleSort", genre: null, unwatched: false });
-  const [filters, setFilters] = useState<Filters | null>(null);
-  const [start, setStart] = useState(0);
+  const { t, language } = useI18n();
   const section = library?.id ?? "";
   const video = library && (library.kind === "movie" || library.kind === "show");
+  const [state, setState] = useRemembered<LibraryState>(`plexflix.library.${section}`, {
+    tab: "overview", browse: { sort: "titleSort", genre: null, unwatched: false }, start: 0, chosen: false,
+  });
+  const { tab, browse, start } = state;
+  const [filters, setFilters] = useState<Filters | null>(null);
+  const [hubs, setHubs] = useState<Hub[] | null>(null);
+  const [hubError, setHubError] = useState<Failure | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => { setAmbient(null); }, [section]);
 
   useEffect(() => {
     if (!video) { context.ready(); return; }
@@ -150,36 +313,65 @@ export function LibraryView({ context, library }: { context: Context; library?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, browse, video, context.epoch]);
 
+  useEffect(() => {
+    if (!video || tab !== "overview") return;
+    let active = true;
+    setHubError(null);
+    call<Hub[]>("library_hubs", { section }).then((value) => {
+      if (!active) return;
+      setHubs(value);
+      // A server without a library home opens the full listing instead.
+      if (value.length === 0 && !state.chosen) setState((previous) => ({ ...previous, tab: "all" }));
+      else context.ready();
+    }).catch((failure) => { if (active) setHubError(context.fail(failure)); });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, tab, video, attempt, context.epoch, context.changed]);
+
   const fetchItems = useCallback((from: number, size: number) =>
     call<Page>("library_items", { section, browse, start: from, size }), [section, browse]);
   const fetchCollections = useCallback((from: number, size: number) =>
     call<Page>("library_collections", { section, start: from, size }), [section]);
 
-  if (!library) return <p className="muted">{t("library.empty")}</p>;
+  if (!library) return <Empty>{t("library.empty")}</Empty>;
 
   const letters = browse.sort === "titleSort" ? filters?.letters ?? [] : [];
   function jump(index: number) {
-    setStart(letters.slice(0, index).reduce((sum, letter) => sum + (letter.size ?? 0), 0));
+    setState((previous) => ({ ...previous, start: letters.slice(0, index).reduce((sum, letter) => sum + (letter.size ?? 0), 0) }));
   }
   function update(change: Partial<Browse>) {
-    setStart(0);
-    setBrowse((value) => ({ ...value, ...change }));
+    setState((previous) => ({ ...previous, start: 0, browse: { ...previous.browse, ...change } }));
   }
+  function choose(next: LibraryTab) {
+    setState((previous) => ({ ...previous, tab: next, chosen: true }));
+  }
+  const tabs: [LibraryTab, string][] = [["overview", t("library.overview")], ["all", t("library.all")], ["collections", t("library.collections")]];
 
   return <section className="library">
     <div className="heading">
-      <h1 tabIndex={-1}>{library.title}</h1>
+      <div>
+        <h1 tabIndex={-1}>{library.title}</h1>
+        {tab === "all" && total != null && <p className="muted count">{t("library.count", { n: total.toLocaleString(language) })}</p>}
+      </div>
       {video && <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "all"} className={tab === "all" ? "tab active" : "tab"} onClick={() => setTab("all")}>{t("library.all")}</button>
-        <button role="tab" aria-selected={tab === "collections"} className={tab === "collections" ? "tab active" : "tab"} onClick={() => setTab("collections")}>{t("library.collections")}</button>
+        {tabs.map(([name, label]) => <button key={name} role="tab" aria-selected={tab === name}
+          className={tab === name ? "tab active" : "tab"} onClick={() => choose(name)}>{label}</button>)}
       </div>}
     </div>
-    {!video && <p className="muted">{t("library.notVideo")}</p>}
+    {!video && <Empty>{t("library.notVideo")}</Empty>}
+    {video && tab === "overview" && <>
+      {hubError && <Problem error={hubError} retry={() => setAttempt((value) => value + 1)} />}
+      {!hubs && !hubError && <Loading><RowSkeleton /><RowSkeleton /></Loading>}
+      {hubs?.length === 0 && <Empty>{t("library.hubsEmpty")}</Empty>}
+      {hubs?.map((hub) => <Row key={hub.identifier || hub.title} title={hub.title}>
+        {hub.items.map((item) => <Card key={item.ratingKey} item={item} context={context} />)}
+      </Row>)}
+    </>}
     {video && tab === "all" && <>
       <div className="filters">
         <label>{t("library.sort")}
           <select value={browse.sort} onChange={(event) => update({ sort: event.target.value })}>
-            {SORTS.map((sort) => <option key={sort} value={sort}>{t(`sort.${sort}`)}</option>)}
+            {SORTS.map((sort) => <option key={sort} value={sort}>{t(`sort.${sort}` as Parameters<Translate>[0])}</option>)}
           </select>
         </label>
         <label>{t("library.genre")}
@@ -192,7 +384,7 @@ export function LibraryView({ context, library }: { context: Context; library?: 
       </div>
       <div className="browse">
         <div className="browse-grid">
-          <PagedGrid fetch={fetchItems} resetKey={`${section}|${JSON.stringify(browse)}`} context={context} start={start} />
+          <PagedGrid fetch={fetchItems} resetKey={`${section}|${JSON.stringify(browse)}`} context={context} start={start} onTotal={setTotal} />
         </div>
         {letters.length > 0 && <nav className="letters" aria-label={t("library.letters")}>
           {letters.map((letter, index) => <button key={letter.title} className="letter" onClick={() => jump(index)}>{letter.title}</button>)}
@@ -207,24 +399,79 @@ export function LibraryView({ context, library }: { context: Context; library?: 
 export function CollectionView({ context, collection, title }: { context: Context; collection: string; title: string }) {
   const fetch = useCallback((from: number, size: number) =>
     call<Page>("collection_items", { key: collection, start: from, size }), [collection]);
+  useEffect(() => { setAmbient(null); }, [collection]);
   return <section>
     <h1 tabIndex={-1}>{title}</h1>
     <PagedGrid fetch={fetch} resetKey={collection} context={context} />
   </section>;
 }
 
-function minutes(milliseconds: number | null | undefined) {
-  return milliseconds ? Math.round(milliseconds / 60_000) : 0;
+/** A synopsis cut to a few lines that expands in place. */
+function Synopsis({ text }: { text: string }) {
+  const { t } = useI18n();
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [overflow, setOverflow] = useState(false);
+  useLayoutEffect(() => {
+    const element = paragraph.current;
+    if (!element) return;
+    const measure = () => setOverflow(element.scrollHeight > element.clientHeight + 2);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text, open]);
+  return <div className="synopsis">
+    <p ref={paragraph} className={open ? "summary open" : "summary"} id="synopsis">{text}</p>
+    {(overflow || open) && <button className="text-button" aria-expanded={open} aria-controls="synopsis" onClick={() => setOpen(!open)}>
+      {open ? t("common.less") : t("common.more")}
+    </button>}
+  </div>;
+}
+
+const EXTRA_KINDS = ["trailer", "behindTheScenes", "deletedScene", "featurette", "interview", "sceneOrSample", "short"];
+
+function Extra({ item }: { item: Item }) {
+  const { t } = useI18n();
+  const kind = item.subtype && EXTRA_KINDS.includes(item.subtype) ? item.subtype : "clip";
+  return <div className="extra" tabIndex={0} data-nav title={t("details.playPending")}>
+    <span className="poster wide-ratio">
+      {item.thumb ? <img loading="lazy" alt="" src={artwork(item.thumb, 320, 180)} /> : <span className="placeholder" aria-hidden="true">▶</span>}
+    </span>
+    <span className="card-title">{item.title}</span>
+    <span className="card-subtitle">{[t(`extra.${kind}` as Parameters<Translate>[0]), minutes(item.duration) > 0 && t("details.minutes", { n: minutes(item.duration) })].filter(Boolean).join(" · ")}</span>
+  </div>;
+}
+
+function NextUp({ episode, context }: { episode: Item; context: Context }) {
+  const { t } = useI18n();
+  const key = episode.ratingKey;
+  const progress = episode.viewOffset && episode.duration ? Math.min(100, (episode.viewOffset / episode.duration) * 100) : 0;
+  return <button className="next-up" data-key={key ? `next-${key}` : undefined} disabled={!key} onClick={() => key && context.open({ name: "details", key })}>
+    <span className="next-thumb">
+      {episode.thumb ? <img alt="" src={artwork(episode.thumb, 240, 135)} /> : <span className="thumb-placeholder" />}
+      {progress > 0 && <span className="progress"><span style={{ width: `${progress}%` }} /></span>}
+    </span>
+    <span>
+      <small>{t("details.nextUp")}</small>
+      <strong>{episodeLabel(episode, t)}</strong>
+    </span>
+  </button>;
 }
 
 export function DetailsView({ context, itemKey, onAction }: { context: Context; itemKey: string; onAction: (item: Item, action: MenuAction) => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { data, error, retry } = useLoad(() => call<Details>("details", { key: itemKey }), [itemKey], context);
+  const item = data?.item;
+  useAmbient(item?.art ? artwork(item.art, 48, 27) : undefined);
   if (error) return <Problem error={error} retry={retry} />;
-  if (!data) return <p role="status">{t("common.loading")}</p>;
-  const { item, children, similar } = data;
+  if (!data || !item) return <Loading><div className="details-skeleton"><span className="skeleton details-poster-skeleton" /><span className="skeleton skeleton-lines" /></div></Loading>;
+  const { children, similar, extras, nextUp } = data;
   const isWatched = watched(item);
   const left = item.viewOffset && item.duration ? minutes(item.duration - item.viewOffset) : 0;
+  const title = item.title;
+  const released = item.originallyAvailableAt && !Number.isNaN(Date.parse(item.originallyAvailableAt))
+    ? new Date(item.originallyAvailableAt).toLocaleDateString(language, { year: "numeric", month: "long", day: "numeric" }) : null;
   const meta = [
     item.type === "season" && item.parentTitle,
     item.type === "episode" && item.grandparentTitle,
@@ -233,22 +480,34 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
     item.contentRating,
     minutes(item.duration) > 0 && t("details.minutes", { n: minutes(item.duration) }),
     item.leafCount && item.type !== "episode" && t("details.episodesCount", { n: item.leafCount }),
-    item.audienceRating != null && `★ ${item.audienceRating.toFixed(1)}`,
   ].filter(Boolean).join(" · ");
+  const badges = [...qualityBadges(item), ...(item.versions.length > 1 ? [`${item.versions.length} ${t("details.versions")}`] : [])];
+  const facts: [string, string][] = [
+    [t("library.genre"), item.genres.map((genre) => genre.tag).join(", ")],
+    [t("details.director"), item.directors.map((director) => director.tag).join(", ")],
+    [t("details.writer"), item.writers.map((writer) => writer.tag).join(", ")],
+    [t("details.studio"), item.studio ?? ""],
+    [t("details.country"), item.countries.map((country) => country.tag).join(", ")],
+    [t("details.released"), released ?? ""],
+    [t("details.rating"), [item.audienceRating != null && `★ ${item.audienceRating.toFixed(1)}`, item.rating != null && item.rating.toFixed(1)].filter(Boolean).join(" · ")],
+  ];
+  const poster = item.type === "episode" ? item.thumb : item.thumb ?? item.parentThumb;
 
   return <article className="details">
-    {item.art && <div className="backdrop" style={{ backgroundImage: `url("${artwork(item.art, 1280, 720)}")` }} aria-hidden="true" />}
+    {item.art && <div className="backdrop" style={{ backgroundImage: `url("${artwork(item.art, 1600, 900)}")` }} aria-hidden="true" />}
     <div className="details-head">
-      <img className="details-poster" alt="" src={artwork(item.type === "episode" ? item.thumb : item.thumb ?? item.parentThumb, 300, item.type === "episode" ? 169 : 450)} />
-      <div>
-        <h1 tabIndex={-1}>{item.title}</h1>
+      {poster ? <img className={item.type === "episode" ? "details-poster still" : "details-poster"} alt=""
+        src={artwork(poster, 300, item.type === "episode" ? 169 : 450)} /> : <span className="details-poster placeholder" aria-hidden="true">{title.slice(0, 1)}</span>}
+      <div className="details-main">
+        <h1 tabIndex={-1} className="details-title"><TitleLogo item={item} title={title} /></h1>
         {item.originalTitle && item.originalTitle !== item.title && <p className="muted">{item.originalTitle}</p>}
         <p className="meta">{meta}</p>
+        {badges.length > 0 && <ul className="badges" aria-label={t("details.versions")}>{badges.map((badge) => <li key={badge}>{badge}</li>)}</ul>}
         {item.tagline && <p className="tagline">{item.tagline}</p>}
         <div className="actions">
           {(playable(item) || item.type === "show" || item.type === "season") &&
             <button disabled title={t("details.playPending")} aria-describedby="play-pending">
-              {left > 0 ? `${t("details.resume")} · ${t("details.left", { n: left })}` : t("details.play")}
+              ▶ {left > 0 ? `${t("details.resume")} · ${t("details.left", { n: left })}` : t("details.play")}
             </button>}
           <button className="quiet" onClick={() => onAction(item, isWatched ? "unwatched" : "watched")}>
             {isWatched ? t("details.markUnwatched") : t("details.markWatched")}
@@ -257,10 +516,10 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
           {item.type === "episode" && item.parentRatingKey && <button className="quiet" onClick={() => onAction(item, "season")}>{t("details.goToSeason")}</button>}
         </div>
         <p id="play-pending" className="muted small">{t("details.playPending")}</p>
-        {item.summary && <p className="summary">{item.summary}</p>}
+        {nextUp && <NextUp episode={nextUp} context={context} />}
+        {item.summary && <Synopsis text={item.summary} />}
         <dl className="facts">
-          {item.genres.length > 0 && <><dt>{t("library.genre")}</dt><dd>{item.genres.map((genre) => genre.tag).join(", ")}</dd></>}
-          {item.directors.length > 0 && <><dt>{t("details.director")}</dt><dd>{item.directors.map((director) => director.tag).join(", ")}</dd></>}
+          {facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
       </div>
     </div>
@@ -269,9 +528,9 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
     </Row>}
     {item.type === "season" && children.length > 0 && <section className="episodes">
       <h2>{t("details.episodes")}</h2>
-      <ol>
+      <ol data-nav-group="list">
         {children.map((episode) => <li key={episode.ratingKey}>
-          <button className="episode" data-key={episode.ratingKey ?? undefined}
+          <button className={episode.ratingKey === nextUp?.ratingKey ? "episode next" : "episode"} data-key={episode.ratingKey ?? undefined} data-nav
             onClick={() => episode.ratingKey && context.open({ name: "details", key: episode.ratingKey })}
             onContextMenu={(event) => { event.preventDefault(); context.menu(episode, { x: event.clientX, y: event.clientY }); }}
             onKeyDown={(event) => {
@@ -281,7 +540,11 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
                 context.menu(episode, { x: box.left + 12, y: box.top + 24 });
               }
             }}>
-            {episode.thumb ? <img loading="lazy" alt="" src={artwork(episode.thumb, 240, 135)} /> : <span className="thumb-placeholder" />}
+            <span className="episode-thumb">
+              {episode.thumb ? <img loading="lazy" alt="" src={artwork(episode.thumb, 240, 135)} /> : <span className="thumb-placeholder" />}
+              {episode.viewOffset && episode.duration && !watched(episode)
+                ? <span className="progress"><span style={{ width: `${Math.min(100, (episode.viewOffset / episode.duration) * 100)}%` }} /></span> : null}
+            </span>
             <span>
               <strong>{episode.index != null ? `${episode.index}. ` : ""}{episode.title}</strong>
               <small>{[minutes(episode.duration) > 0 && t("details.minutes", { n: minutes(episode.duration) }), watched(episode) && "✓"].filter(Boolean).join(" · ")}</small>
@@ -292,11 +555,21 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
       </ol>
     </section>}
     {item.cast.length > 0 && <Row title={t("details.cast")}>
-      {item.cast.slice(0, 30).map((person, index) => <div className="person" key={`${person.id ?? person.tag}-${index}`}>
-        {person.thumb ? <img loading="lazy" alt="" src={artwork(person.thumb, 120, 120)} /> : <span className="avatar">{person.tag.slice(0, 1)}</span>}
-        <strong>{person.tag}</strong>
-        {person.role && <small>{person.role}</small>}
-      </div>)}
+      {item.cast.slice(0, 40).map((person, index) => {
+        const id = person.id;
+        const body = <>
+          {person.thumb ? <img loading="lazy" alt="" src={artwork(person.thumb, 160, 160)} /> : <span className="avatar">{person.tag.slice(0, 1)}</span>}
+          <strong>{person.tag}</strong>
+          {person.role && <small>{person.role}</small>}
+        </>;
+        return id
+          ? <button className="person" key={`${id}-${index}`} data-key={`person-${id}`} data-nav
+            onClick={() => context.open({ name: "person", id, title: person.tag, thumb: person.thumb })}>{body}</button>
+          : <div className="person" key={`${person.tag}-${index}`}>{body}</div>;
+      })}
+    </Row>}
+    {extras.length > 0 && <Row title={t("details.extras")}>
+      {extras.map((extra) => <Extra key={extra.ratingKey} item={extra} />)}
     </Row>}
     {item.versions.length > 0 && <section className="versions">
       <h2>{t("details.versions")}</h2>
@@ -315,19 +588,64 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
   </article>;
 }
 
+export function PersonView({ context, id, title, thumb }: { context: Context; id: string; title: string; thumb: string | null }) {
+  const { t } = useI18n();
+  const { data, error, retry } = useLoad(() => call<Credits[]>("person", { id }), [id], context);
+  useEffect(() => { setAmbient(null); }, [id]);
+  return <section className="person-page">
+    <div className="person-head">
+      {thumb ? <img className="portrait" alt="" src={artwork(thumb, 240, 240)} /> : <span className="portrait avatar">{title.slice(0, 1)}</span>}
+      <div>
+        <h1 tabIndex={-1}>{title}</h1>
+        <p className="muted">{t("person.biography")}</p>
+      </div>
+    </div>
+    {error && <Problem error={error} retry={retry} />}
+    {!data && !error && <Loading><RowSkeleton /></Loading>}
+    {data?.length === 0 && <Empty>{t("person.none", { name: title })}</Empty>}
+    {data?.map((credits) => <section key={credits.library}>
+      <h2>{t("person.credits")} · {credits.title}</h2>
+      <div className="grid" data-nav-group="grid">
+        {credits.items.map((item) => <Card key={item.ratingKey} item={item} context={context} />)}
+      </div>
+    </section>)}
+  </section>;
+}
+
+export function DiscoverView({ context }: { context: Context }) {
+  const { t } = useI18n();
+  useEffect(() => { setAmbient(null); context.ready(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const sections = [t("discover.trending"), t("discover.popular"), t("discover.requests")];
+  return <section className="discover">
+    <h1 tabIndex={-1}>{t("nav.discover")}</h1>
+    <p className="muted">{t("discover.stage")}</p>
+    {sections.map((title, index) => <section key={title} className="row">
+      <h2>{title}</h2>
+      <div className="source-state">
+        <p>{t("discover.notConnected")}</p>
+        {index === 0 && <p className="muted small">{t("discover.trendingSources")}</p>}
+        {index === 0 && <button className="quiet" onClick={() => context.open({ name: "settings", section: "connections" })}>{t("discover.openSettings")}</button>}
+      </div>
+    </section>)}
+  </section>;
+}
+
 export function SearchView({ context }: { context: Context }) {
   const { t } = useI18n();
   const [query, setQuery] = useState(() => sessionStorage.getItem("plexflix.search") ?? "");
   const [hubs, setHubs] = useState<Hub[] | null>(null);
   const [error, setError] = useState<Failure | null>(null);
+  const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const shown = useRef(false);
 
+  useEffect(() => { setAmbient(null); }, []);
   useEffect(() => {
     sessionStorage.setItem("plexflix.search", query);
     const text = query.trim();
-    if (!text) { setHubs(null); if (!shown.current) { shown.current = true; context.ready(); } return; }
+    if (!text) { setHubs(null); setLoading(false); if (!shown.current) { shown.current = true; context.ready(); } return; }
     let active = true;
+    setLoading(true);
     const timer = setTimeout(() => {
       setError(null);
       call<Hub[]>("search", { query: text })
@@ -336,7 +654,8 @@ export function SearchView({ context }: { context: Context }) {
           setHubs(value);
           if (!shown.current) { shown.current = true; context.ready(); }
         })
-        .catch((failure) => { if (active) setError(context.fail(failure)); });
+        .catch((failure) => { if (active) setError(context.fail(failure)); })
+        .finally(() => { if (active) setLoading(false); });
     }, 300);
     return () => { active = false; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -348,7 +667,8 @@ export function SearchView({ context }: { context: Context }) {
       aria-label={t("nav.search")} onChange={(event) => setQuery(event.target.value)} />
     {error && <Problem error={error} retry={() => setAttempt((value) => value + 1)} />}
     {!query.trim() && <p className="muted">{t("search.hint")}</p>}
-    {hubs && hubs.length === 0 && <p className="muted">{t("search.none", { query: query.trim() })}</p>}
+    {loading && !hubs && <Loading><RowSkeleton /></Loading>}
+    {hubs && hubs.length === 0 && !loading && <Empty>{t("search.none", { query: query.trim() })}</Empty>}
     {hubs?.map((hub) => <Row key={`${hub.kind}-${hub.title}`} title={hub.title}>
       {hub.items.map((item) => <Card key={item.ratingKey} item={item} context={context} />)}
     </Row>)}

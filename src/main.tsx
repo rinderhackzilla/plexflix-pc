@@ -195,6 +195,18 @@ function Plexflix() {
     </I18n.Provider>;
   }
 
+  if (!session) {
+    return <I18n.Provider value={i18n}>
+      <main className="opening" data-screen="opening">
+        <div>
+          <strong className="wordmark">Plex<span>flix</span></strong>
+          <p role="status" className="muted">{t("app.opening")}</p>
+          {notice}
+        </div>
+      </main>
+    </I18n.Provider>;
+  }
+
   return (
     <I18n.Provider value={i18n}>
       <header className="top">
@@ -203,7 +215,6 @@ function Plexflix() {
       </header>
       <main className="center" data-screen={screen}>
         {notice}
-        {!session && <p role="status">{t("app.opening")}</p>}
         {session && !session.signedIn && <section className="card">
           <h1>{t("signin.title")}</h1>
           <p>{t("signin.text")}</p>

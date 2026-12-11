@@ -63,14 +63,26 @@ export type Item = {
   directors: Tag[];
   cast: Person[];
   versions: Version[];
+  writers: Tag[];
+  countries: Tag[];
+  images: { kind: string; url: string }[];
+  guids: { id: string }[];
+  subtype: string | null;
+  /** Episodes of one season added together, when Recently Added groups them. */
+  newEpisodes?: number;
 };
 export type Page = { items: Item[]; offset: number; total: number | null };
 export type Choice = { key: string | null; title: string; size: number | null };
-export type Hub = { title: string; kind: string; items: Item[] };
+export type Hub = { title: string; kind: string; identifier: string; items: Item[] };
 export type Row = { items: Item[]; error?: Failure };
-export type Home = { continueWatching: Row; recentlyAdded: Row };
+export type Home = { hero: Item | null; continueWatching: Row; recentlyAdded: Row; recommendations: Hub[] };
 export type Filters = { genres: Choice[]; letters: Choice[] };
-export type Details = { item: Item; children: Item[]; similar: Item[] };
+export type Details = { item: Item; children: Item[]; similar: Item[]; extras: Item[]; nextUp: Item | null };
+export type Credits = { library: string; title: string; items: Item[] };
+export type Assessment =
+  | { kind: "secure"; endpoint: string }
+  | { kind: "privateHttp"; endpoint: string; resolves: boolean }
+  | { kind: "rejected"; reason: "invalid" | "publicHttp" | "scheme" };
 export type Browse = { sort: string; genre: string | null; unwatched: boolean };
 
 /** Error from the Rust side: `code` selects the translation, `message` is the English fallback. */

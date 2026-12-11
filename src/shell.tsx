@@ -1,15 +1,20 @@
 import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Failure, type Item, type Snapshot, artwork, asFailure, call, playable, watched } from "./api";
+import { type Assessment, type Failure, type Item, type Snapshot, artwork, asFailure, call, playable, watched } from "./api";
 import { type Language, describe, useI18n } from "./i18n";
-import { CollectionView, DetailsView, HomeView, LibraryView, SearchView } from "./views";
+import { gridStep, versionLabels } from "./media";
+import { CollectionView, DetailsView, DiscoverView, HomeView, LibraryView, PersonView, SearchView } from "./views";
+
+export type SettingsSection = "account" | "connections" | "player" | "theme" | "about";
 
 export type View =
   | { name: "home" }
+  | { name: "discover" }
   | { name: "library"; id: string }
   | { name: "collection"; key: string; title: string }
   | { name: "details"; key: string }
+  | { name: "person"; id: string; title: string; thumb: string | null }
   | { name: "search"; query?: string }
-  | { name: "settings" };
+  | { name: "settings"; section?: SettingsSection };
 
 /** Where to return to: the view plus its scroll position and focused card. */
 type Entry = { view: View; scroll: number; focus: string | null };
@@ -30,6 +35,66 @@ export type Context = {
 };
 
 type Menu = { item: Item; x: number; y: number; continueWatching: boolean; returnFocus: HTMLElement | null };
+
+const TOP_LEVEL = ["home", "discover", "library", "search", "settings"];
+
+function Icon({ name }: { name: "home" | "discover" | "search" | "movie" | "show" | "library" | "settings" }) {
+  const paths: Record<typeof name, string> = {
+    home: "M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z",
+    discover: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3.8 5.2-2.3 5.3-5.3 2.3 2.3-5.3z",
+    search: "M10.5 4a6.5 6.5 0 1 0 4 11.6l4.2 4.2 1.4-1.4-4.2-4.2A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z",
+    movie: "M4 5h16v14H4zM4 9h16M4 15h16M8 5v4M12 5v4M16 5v4M8 15v4M12 15v4M16 15v4",
+    show: "M3 6h18v11H3zM8 21h8M12 17v4",
+    library: "M5 4h3v16H5zM10 4h3v16h-3zM15.5 4.5l2.9-.8 3.9 15.4-2.9.8z",
+    settings: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-2.1-.6-.5-1.3 1-1.9-1.6-1.6-1.9 1-1.3-.5L13 4h-2l-.6 2.1-1.3.5-1.9-1-1.6 1.6 1 1.9-.5 1.3L4 11v2l2.1.6.5 1.3-1 1.9 1.6 1.6 1.9-1 1.3.5L11 20h2l.6-2.1 1.3-.5 1.9 1 1.6-1.6-1-1.9.5-1.3L20 13z",
+  };
+  const outline = name === "movie" || name === "show";
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d={paths[name]} fill={outline ? "none" : "currentColor"} stroke={outline ? "currentColor" : "none"} strokeWidth="1.8" strokeLinejoin="round" fillRule="evenodd" />
+  </svg>;
+}
+
+/**
+ * Arrow-key focus movement between cards (the desktop form of the TV's
+ * directional focus): left and right within a row or grid, up and down
+ * within a grid or to the nearest card of the row above or below.
+ */
+function moveFocus(event: KeyboardEvent, root: HTMLElement) {
+  const target = event.target as HTMLElement | null;
+  if (!target || target.closest("input, select, textarea, [role=menu]")) return;
+  const item = target.closest<HTMLElement>(".card-item, [data-nav]");
+  const group = item?.parentElement?.closest<HTMLElement>("[data-nav-group]") ?? null;
+  if (!item || !group || event.altKey || event.ctrlKey || event.metaKey) return;
+  const members = [...group.querySelectorAll<HTMLElement>(":scope > .card-item, :scope > [data-nav], :scope > li > [data-nav]")]
+    .filter((element) => !(element as HTMLButtonElement).disabled);
+  const index = members.indexOf(item);
+  if (index < 0) return;
+  const kind = group.dataset.navGroup;
+  const columns = kind === "grid"
+    ? members.filter((element) => element.offsetTop === members[0].offsetTop).length
+    : kind === "list" ? 1 : 0;
+  const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+  if (kind === "list" && horizontal) return;
+  let destination: HTMLElement | undefined;
+  const step = gridStep(event.key, index, members.length, columns);
+  if (step != null && step !== index) destination = members[step];
+  if (!destination && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    const groups = [...root.querySelectorAll<HTMLElement>("[data-nav-group]")];
+    const neighbour = groups[groups.indexOf(group) + (event.key === "ArrowDown" ? 1 : -1)];
+    const box = item.getBoundingClientRect();
+    const centre = box.left + box.width / 2;
+    const candidates = neighbour ? [...neighbour.querySelectorAll<HTMLElement>(".card-item, [data-nav]")] : [];
+    destination = candidates.sort((a, b) => {
+      const distance = (element: HTMLElement) => { const other = element.getBoundingClientRect(); return Math.abs(other.left + other.width / 2 - centre); };
+      return distance(a) - distance(b);
+    })[0];
+  }
+  if (!destination) return;
+  event.preventDefault();
+  destination.focus();
+  const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  destination.scrollIntoView({ block: "nearest", inline: "nearest", behavior: smooth ? "smooth" : "auto" });
+}
 
 export function Shell(props: {
   session: Snapshot;
@@ -58,7 +123,7 @@ export function Shell(props: {
     setStack((entries) => {
       const top = { ...entries[entries.length - 1], scroll: element?.scrollTop ?? 0, focus: focused };
       // Top-level destinations replace the history instead of growing it.
-      const base = ["home", "library", "search", "settings"].includes(view.name) ? [] : [...entries.slice(0, -1), top];
+      const base = TOP_LEVEL.includes(view.name) ? [] : [...entries.slice(0, -1), top];
       return [...base, { view, scroll: 0, focus: null }];
     });
     restoring.current = null;
@@ -75,7 +140,13 @@ export function Shell(props: {
 
   const ready = useCallback(() => {
     const entry = restoring.current;
-    if (!entry) return;
+    if (!entry) {
+      // A new view: move focus to its heading so screen readers announce it.
+      requestAnimationFrame(() => {
+        if (!content.current?.contains(document.activeElement)) content.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+      });
+      return;
+    }
     restoring.current = null;
     requestAnimationFrame(() => {
       content.current?.scrollTo({ top: entry.scroll });
@@ -96,7 +167,11 @@ export function Shell(props: {
 
   async function act(item: Item, action: MenuAction) {
     const key = item.ratingKey;
-    if (action === "show" && item.grandparentRatingKey) return open({ name: "details", key: item.grandparentRatingKey });
+    if (action === "show") {
+      const show = item.type === "season" ? item.parentRatingKey : item.grandparentRatingKey;
+      if (show) open({ name: "details", key: show });
+      return;
+    }
     if (action === "season" && item.parentRatingKey) return open({ name: "details", key: item.parentRatingKey });
     if (!key) return;
     setActionError(null);
@@ -109,7 +184,8 @@ export function Shell(props: {
     }
   }
 
-  // Windows navigation: Alt+Left, the mouse back button and Backspace go back; Ctrl+F searches.
+  // Windows navigation: Alt+Left, the mouse back button and Backspace go back; Ctrl+F searches;
+  // arrow keys move between cards.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const typing = (event.target as HTMLElement | null)?.closest("input, textarea, select");
@@ -119,6 +195,8 @@ export function Shell(props: {
       } else if ((event.ctrlKey && event.key.toLowerCase() === "f") || event.key === "BrowserSearch") {
         event.preventDefault();
         open({ name: "search" });
+      } else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) && content.current) {
+        moveFocus(event, content.current);
       }
     }
     function onMouse(event: MouseEvent) {
@@ -136,17 +214,29 @@ export function Shell(props: {
   const view = current.view;
   const viewKey = JSON.stringify(view);
   const libraryActive = (id: string) => view.name === "library" && view.id === id;
+  const profile = session.profiles.find((item) => item.uuid === session.activeProfile);
+  const nav = (name: View["name"], label: string, icon: Parameters<typeof Icon>[0]["name"], target: View) =>
+    <button className={view.name === name ? "nav active" : "nav"} aria-current={view.name === name ? "page" : undefined} onClick={() => open(target)}>
+      <Icon name={icon} /><span>{label}</span>
+    </button>;
 
   return <div className="shell" data-screen="shell">
+    <div className="ambient" aria-hidden="true" />
     <nav className="sidebar" aria-label="Plexflix">
-      <strong className="brand">Plex<span>flix</span></strong>
-      <button className={view.name === "home" ? "nav active" : "nav"} onClick={() => open({ name: "home" })}>{t("nav.home")}</button>
-      <button className={view.name === "search" ? "nav active" : "nav"} onClick={() => open({ name: "search" })}>{t("nav.search")}</button>
+      <strong className="brand wordmark">Plex<span>flix</span></strong>
+      {nav("home", t("nav.home"), "home", { name: "home" })}
+      {nav("discover", t("nav.discover"), "discover", { name: "discover" })}
+      {nav("search", t("nav.search"), "search", { name: "search" })}
       <p className="nav-heading">{t("nav.libraries")}</p>
       {session.libraries.map((library) => <button key={library.id} className={libraryActive(library.id) ? "nav active" : "nav"}
-        onClick={() => open({ name: "library", id: library.id })}>{library.title}</button>)}
+        aria-current={libraryActive(library.id) ? "page" : undefined} onClick={() => open({ name: "library", id: library.id })}>
+        <Icon name={library.kind === "movie" ? "movie" : library.kind === "show" ? "show" : "library"} /><span>{library.title}</span>
+      </button>)}
       <span className="spacer" />
-      <button className={view.name === "settings" ? "nav active" : "nav"} onClick={() => open({ name: "settings" })}>{t("nav.settings")}</button>
+      {nav("settings", t("nav.settings"), "settings", { name: "settings" })}
+      {profile && <button className="nav profile-chip" onClick={() => open({ name: "settings", section: "account" })}>
+        <span className="avatar small" aria-hidden="true">{profile.title.slice(0, 1)}</span><span>{profile.title}</span>
+      </button>}
     </nav>
     <main className="content" ref={content} tabIndex={-1}>
       {!session.serverReachable && <p className="notice offline" role="status">
@@ -157,13 +247,15 @@ export function Shell(props: {
       {actionError && <p className="notice" role="alert"><span>{describe(t, actionError)}</span>
         <button className="link" onClick={() => setActionError(null)} aria-label={t("common.close")}>×</button></p>}
       {stack.length > 1 && <button className="quiet back" onClick={back}>← {t("common.back")}</button>}
-      <div key={viewKey}>
+      <div key={viewKey} className="view">
         {view.name === "home" && <HomeView context={context} />}
+        {view.name === "discover" && <DiscoverView context={context} />}
         {view.name === "library" && <LibraryView context={context} library={session.libraries.find((library) => library.id === view.id)} />}
         {view.name === "collection" && <CollectionView context={context} collection={view.key} title={view.title} />}
         {view.name === "details" && <DetailsView context={context} itemKey={view.key} onAction={act} />}
+        {view.name === "person" && <PersonView context={context} id={view.id} title={view.title} thumb={view.thumb} />}
         {view.name === "search" && <SearchView context={context} />}
-        {view.name === "settings" && <Settings {...props} />}
+        {view.name === "settings" && <Settings {...props} initial={view.section} ready={ready} />}
       </div>
     </main>
     {menu && <ContextMenu menu={menu} onClose={() => { const focus = menu.returnFocus; setMenu(null); focus?.focus(); }}
@@ -171,35 +263,112 @@ export function Shell(props: {
   </div>;
 }
 
-function Settings(props: Parameters<typeof Shell>[0]) {
+function RequestsSettings() {
   const { t } = useI18n();
-  const { session } = props;
+  const [address, setAddress] = useState("");
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  async function check() {
+    setConfirmed(false);
+    setAssessment(await call<Assessment>("seerr_endpoint", { url: address }));
+  }
+  return <section className="settings-group">
+    <h2>{t("settings.requests")}</h2>
+    <form onSubmit={(event) => { event.preventDefault(); void check(); }}>
+      <label htmlFor="seerr">{t("settings.requestsUrl")}</label>
+      <input id="seerr" type="url" inputMode="url" spellCheck={false} autoComplete="off" value={address}
+        placeholder="https://requests.example.com" onChange={(event) => { setAddress(event.target.value); setAssessment(null); }} />
+      <button className="quiet" type="submit" disabled={!address.trim()}>{t("settings.requestsCheck")}</button>
+    </form>
+    {assessment?.kind === "secure" && <p className="state ok">{t("settings.requestsSecure")} <code>{assessment.endpoint}</code></p>}
+    {assessment?.kind === "privateHttp" && <div className="state warn" role="alert">
+      <p>{t("settings.requestsHttp")} <code>{assessment.endpoint}</code></p>
+      {assessment.resolves && <p>{t("settings.requestsHttpHost")}</p>}
+      <label className="check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{t("settings.requestsConfirm")}</label>
+    </div>}
+    {assessment?.kind === "rejected" && <p className="state error" role="alert">{t(`settings.requestsReject.${assessment.reason}`)}</p>}
+    <p className="muted small">{t("settings.requestsPending")}</p>
+  </section>;
+}
+
+function Settings(props: Parameters<typeof Shell>[0] & { initial?: SettingsSection; ready: () => void }) {
+  const { t } = useI18n();
+  const { session, ready } = props;
+  const [section, setSection] = useState<SettingsSection>(props.initial ?? "account");
+  useEffect(() => { ready(); }, [ready]);
   const profile = session.profiles.find((item) => item.uuid === session.activeProfile);
   const server = session.servers.find((item) => item.id === session.activeServer);
+  const sections: [SettingsSection, string][] = [
+    ["account", t("settings.account")], ["connections", t("settings.connections")], ["player", `${t("settings.player")} · ${t("settings.audio")}`],
+    ["theme", t("settings.theme")], ["about", t("settings.about")],
+  ];
   return <section className="settings">
     <h1 tabIndex={-1}>{t("settings.title")}</h1>
-    <dl>
-      <dt>{t("settings.profile")}</dt>
-      <dd>{profile?.title} <button className="quiet" disabled={props.busy} onClick={() => props.onSession("sign_out_profile")}>{t("profile.switch")}</button></dd>
-      <dt>{t("settings.server")}</dt>
-      <dd>
-        {session.servers.length > 1
-          ? <select aria-label={t("server.label")} disabled={props.busy} value={session.activeServer ?? ""}
-            onChange={(event) => props.onSession("select_server", { id: event.target.value })}>
-            {session.servers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-          : server?.name}
-        {" "}<button className="quiet" disabled={props.busy} onClick={props.onRevalidate}>{t("settings.revalidate")}</button>
-      </dd>
-      <dt><label htmlFor="language">{t("settings.language")}</label></dt>
-      <dd>
-        <select id="language" value={props.language} onChange={(event) => props.setLanguage(event.target.value as Language)}>
-          <option value="de">Deutsch</option>
-          <option value="en">English</option>
-        </select>
-      </dd>
-    </dl>
-    <button className="quiet" disabled={props.busy} onClick={() => props.onSession("sign_out")}>{t("settings.disconnect")}</button>
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label={t("settings.title")}>
+        {sections.map(([name, label]) => <button key={name} className={section === name ? "nav active" : "nav"}
+          aria-current={section === name ? "page" : undefined} onClick={() => setSection(name)}>{label}</button>)}
+      </nav>
+      <div className="settings-body">
+        {section === "account" && <section className="settings-group">
+          <h2>{t("settings.account")}</h2>
+          <dl>
+            <dt>{t("settings.profile")}</dt>
+            <dd>{profile?.title} <button className="quiet" disabled={props.busy} onClick={() => props.onSession("sign_out_profile")}>{t("profile.switch")}</button></dd>
+          </dl>
+          <button className="quiet danger" disabled={props.busy} onClick={() => props.onSession("sign_out")}>{t("settings.disconnect")}</button>
+        </section>}
+        {section === "connections" && <>
+          <section className="settings-group">
+            <h2>Plex</h2>
+            <dl>
+              <dt>{t("settings.server")}</dt>
+              <dd>
+                {session.servers.length > 1
+                  ? <select aria-label={t("server.label")} disabled={props.busy} value={session.activeServer ?? ""}
+                    onChange={(event) => props.onSession("select_server", { id: event.target.value })}>
+                    {session.servers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                  : server?.name}
+                <span className={session.serverReachable ? "dot ok" : "dot warn"} aria-hidden="true" />
+                <button className="quiet" disabled={props.busy} onClick={props.onRevalidate}>{t("settings.revalidate")}</button>
+              </dd>
+            </dl>
+          </section>
+          <RequestsSettings />
+          <section className="settings-group">
+            <h2>{t("settings.trakt")}</h2>
+            <p className="muted">{t("settings.traktPending")}</p>
+          </section>
+        </>}
+        {section === "player" && <section className="settings-group">
+          <h2>{t("settings.player")} · {t("settings.audio")}</h2>
+          <p className="muted">{t("settings.playerPending")}</p>
+        </section>}
+        {section === "theme" && <section className="settings-group">
+          <h2>{t("settings.theme")}</h2>
+          <dl>
+            <dt><label htmlFor="language">{t("settings.language")}</label></dt>
+            <dd>
+              <select id="language" value={props.language} onChange={(event) => props.setLanguage(event.target.value as Language)}>
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+              </select>
+            </dd>
+            <dt>{t("settings.palette")}</dt>
+            <dd><span className="swatch" aria-hidden="true" />{t("settings.paletteDefault")}</dd>
+          </dl>
+          <p className="muted small">{t("settings.palettePending")}</p>
+          <p className="muted small">{t("settings.motion")}</p>
+        </section>}
+        {section === "about" && <section className="settings-group">
+          <h2>{t("settings.about")}</h2>
+          <p><strong className="wordmark">Plex<span>flix</span></strong></p>
+          <p>{t("settings.parity")}</p>
+          <dl><dt>{t("settings.version")}</dt><dd>0.1.0</dd></dl>
+        </section>}
+      </div>
+    </div>
   </section>;
 }
 
@@ -212,14 +381,17 @@ function ContextMenu({ menu, onClose, onAction }: { menu: Menu; onClose: () => v
     actions.push(watched(item) ? ["unwatched", t("details.markUnwatched")] : ["watched", t("details.markWatched")]);
   }
   if (menu.continueWatching) actions.push(["removeContinue", t("details.removeContinue")]);
-  if (item.grandparentRatingKey) actions.push(["show", t("details.goToShow")]);
+  if (item.grandparentRatingKey || (item.type === "season" && item.parentRatingKey)) actions.push(["show", t("details.goToShow")]);
   if (item.type === "episode" && item.parentRatingKey) actions.push(["season", t("details.goToSeason")]);
 
   useEffect(() => {
     list.current?.querySelector<HTMLElement>("button")?.focus();
     const close = (event: MouseEvent) => { if (!list.current?.contains(event.target as Node)) onClose(); };
+    const blur = () => onClose();
     window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
+    window.addEventListener("blur", blur);
+    window.addEventListener("resize", blur);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("blur", blur); window.removeEventListener("resize", blur); };
   }, [onClose]);
 
   function onKey(event: KeyEvent) {
@@ -228,12 +400,15 @@ function ContextMenu({ menu, onClose, onAction }: { menu: Menu; onClose: () => v
     if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); onClose(); }
     else if (event.key === "ArrowDown") { event.preventDefault(); buttons[(index + 1) % buttons.length]?.focus(); }
     else if (event.key === "ArrowUp") { event.preventDefault(); buttons[(index - 1 + buttons.length) % buttons.length]?.focus(); }
+    else if (event.key === "Home") { event.preventDefault(); buttons[0]?.focus(); }
+    else if (event.key === "End") { event.preventDefault(); buttons[buttons.length - 1]?.focus(); }
   }
 
-  const x = Math.min(menu.x, window.innerWidth - 260);
-  const y = Math.min(menu.y, window.innerHeight - 48 * Math.max(actions.length, 1) - 16);
+  const x = Math.max(8, Math.min(menu.x, window.innerWidth - 268));
+  const y = Math.max(8, Math.min(menu.y, window.innerHeight - 48 * Math.max(actions.length, 1) - 24));
   return <div className="menu" role="menu" aria-label={t("menu.label", { title: item.title })} ref={list}
     style={{ left: x, top: y }} onKeyDown={onKey}>
+    <p className="menu-title" aria-hidden="true">{item.type === "episode" ? item.grandparentTitle ?? item.title : item.title}</p>
     {actions.map(([action, label]) => <button key={action} role="menuitem" onClick={() => onAction(action)}>{label}</button>)}
     {actions.length === 0 && <button role="menuitem" onClick={onClose}>{t("common.close")}</button>}
   </div>;
@@ -253,12 +428,14 @@ export function Card({ item, context, wide, continueWatching, onOpen }: {
   const width = wide ? 320 : 200;
   const height = wide ? 180 : 300;
   const source = wide ? (item.art ?? item.thumb) : (item.type === "episode" ? item.grandparentThumb ?? item.thumb : item.thumb ?? item.parentThumb);
-  const title = item.type === "episode" ? item.grandparentTitle ?? item.title : item.title;
+  const title = item.type === "episode" ? item.grandparentTitle ?? item.title : item.type === "season" ? item.parentTitle ?? item.title : item.title;
   const subtitle = item.type === "episode"
     ? `${item.parentIndex != null ? `S${item.parentIndex} · ` : ""}${item.index != null ? `E${item.index} · ` : ""}${item.title}`
-    : item.type === "season" ? item.parentTitle ?? "" : item.year ? String(item.year) : "";
+    : item.type === "season" ? (item.newEpisodes ? `${item.title} · ${t("home.newEpisodes", { n: item.newEpisodes })}` : item.title)
+    : item.year ? String(item.year) : "";
   const progress = item.viewOffset && item.duration ? Math.min(100, (item.viewOffset / item.duration) * 100) : 0;
   const unwatchedCount = item.leafCount ? item.leafCount - (item.viewedLeafCount ?? 0) : 0;
+  const labels = versionLabels(item);
 
   function openMenu(target: HTMLElement, at?: { x: number; y: number }) {
     const box = target.getBoundingClientRect();
@@ -266,6 +443,7 @@ export function Card({ item, context, wide, continueWatching, onOpen }: {
   }
 
   return <button className={wide ? "card-item wide" : "card-item"} data-key={key ?? undefined} disabled={!key}
+    aria-label={[title, subtitle, watched(item) && t("details.markUnwatched").length ? "✓" : ""].filter(Boolean).join(", ")}
     onClick={() => { if (onOpen) onOpen(); else if (key) context.open({ name: "details", key }); }}
     onContextMenu={(event) => { event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); }}
     onKeyDown={(event) => {
@@ -274,8 +452,9 @@ export function Card({ item, context, wide, continueWatching, onOpen }: {
     <span className="poster" style={{ aspectRatio: `${width} / ${height}` }}>
       {source && <img loading="lazy" decoding="async" alt="" src={artwork(source, width, height)} />}
       {!source && <span className="placeholder" aria-hidden="true">{title.slice(0, 1)}</span>}
-      {watched(item) && <span className="badge" title={t("details.markUnwatched")}>✓</span>}
-      {!watched(item) && unwatchedCount > 0 && <span className="badge count">{unwatchedCount}</span>}
+      {watched(item) && <span className="badge" aria-hidden="true">✓</span>}
+      {!watched(item) && unwatchedCount > 0 && <span className="badge count" aria-hidden="true">{unwatchedCount}</span>}
+      {labels.length > 0 && <span className="versions-badge" aria-hidden="true">{labels.join(" · ")}</span>}
       {progress > 0 && <span className="progress"><span style={{ width: `${progress}%` }} /></span>}
     </span>
     <span className="card-title">{title}</span>
