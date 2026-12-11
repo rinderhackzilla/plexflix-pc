@@ -1,6 +1,6 @@
 # Stage 1 acceptance report
 
-**Status: not yet accepted.** Prepared 2026-12-11 on branch `stage1-closeout`. Stage 1 is accepted once the live checks L0–L5 below pass on the owner's PC. The owner decided D1–D3 on 2026-12-11. No new development stage starts before that. Playback and [ADR-007](decisions.md#adr-007--proposed-windows-playback-architecture) stay separate; there is no production libmpv integration.
+**Status: not yet accepted.** Prepared 2026-12-11 on branch `stage1-closeout`. Stage 1 is accepted once the live checks L0–L5 below pass on the owner's PC. The owner decided D1–D3 on 2026-12-11. On 2026-12-11 the owner also ordered Stage 1 to be finished as far as possible without the PC and Stage 2 to be prepared on the same branch; Stage 2 is tracked in [stage-2.md](stage-2.md). Playback and [ADR-007](decisions.md#adr-007--proposed-windows-playback-architecture) stay separate; there is no production libmpv integration.
 
 Plexflix for Windows is the Windows version of the Android app, which is the functional reference ([ADR-005](decisions.md#adr-005--android-parity-and-requests)). [ADR-008](decisions.md#adr-008--private-single-user-single-server-scope) narrows the deployment to one user, one Windows 11 x64 PC, one Plex account and one PMS with five libraries, not the feature set.
 
@@ -14,7 +14,7 @@ Plexflix for Windows is the Windows version of the Android app, which is the fun
 | PIN expiry | Offline passed, live pending | Smoke harness fixed in this revision. Run L1. |
 | Restart credential restoration | Passed | Interactive and automated live runs. |
 | Credential renewal after restart | Fix submitted, live pending | Root cause and fix below. Run L2. |
-| Revalidation after sleep/wake | Open | Run L3. |
+| Revalidation after sleep/wake | Implemented, live pending | Revalidation after wake, renewal on 401 and before expiry (second revision). Run L3. |
 | Primary Profile and five libraries | Passed, reliability recheck pending | Run L4. |
 | Profile switching and isolation (unprotected) | Passed | Automated live run. |
 | Protected profile (correct and wrong PIN) | Not applicable to Stage 1 acceptance | D2: the owner's account has no protected profile. The feature stays; run once one exists. |
@@ -30,15 +30,17 @@ Plexflix for Windows is the Windows version of the Android app, which is the fun
 - **Remembered profile (D3).** On start, the app revalidates the account and opens the last used unprotected profile by itself, including its saved server. If that profile is gone, protected or cannot open, the profile picker appears as before. Choosing a protected profile or disconnecting Plex clears the remembered profile; "Switch profile" lets the owner choose another, which is then remembered. Schema migration 002 adds the `remembered_profile` table; existing databases upgrade on first start. The UI calls the new `resume_session` command at startup; `refresh_session` is unchanged. Offline tests cover the migration from schema 1 and the auto-open rule.
 - **Scope documents.** Requirements, roadmap, architecture, parity matrix, ADR-003 and the README now describe the private single-server deployment. After the owner's clarification they also state that the Android app is the functional reference, that Seerr/Jellyseerr and Trakt are part of parity, and that no feature is optional, removed or deferred without the owner's approval. ADR-008 records the owner's scope revision. The personal-relevance classification of the 19 parity areas is in the [parity matrix](parity.md#personal-relevance-classification).
 
-The Rust changes were reviewed and formatted with rustfmt but not compiled: the crate builds only on Windows x64. L0 compiles and tests them.
+## Changes in the second revision
 
-## Findings outside the current criteria
+The owner's work order of 2026-12-11 named renewal after long runtime or sleep, 401 handling, the session lock, error messages and reconnection as known Stage 1 issues. All three earlier findings are fixed:
 
-These are recorded, not changed. Each needs the owner's decision before work starts.
+- **Renewal in a running app.** Every plex.tv request renews the account credential once when Plex answers 401 and repeats the request. The credential is also renewed ahead of time when its JWT expiry is less than two days away. An early renewal that Plex declines keeps the current credential; only a rejected credential whose renewal also fails ends the session.
+- **Sleep, wake and network changes.** The UI calls the new `revalidate` command after a gap of more than 90 seconds in its timer (sleep), when the network comes back, and when the window regains focus (at most every 30 seconds). It renews if due, revalidates the account and Home profiles, and verifies the server route again. While the network is not back, the session stays and an offline banner offers a retry.
+- **Server route and credential.** A PMS request that cannot reach the verified route probes the server's routes once more and repeats on the new route. A PMS 401 reloads the server credential of the profile once. If Plex no longer accepts a switched profile credential, the profile closes and the picker asks for it again.
+- **Session lock.** Session state sits behind a short synchronous lock that is never held across a network call. Sign-in, renewal, profile and server changes are serialized by a separate lock. Snapshot, cancel and catalog reads no longer wait behind them; an offline test covers this. Results of a profile or server that changed while a request ran are discarded.
+- **Error messages.** Errors carry a code, an English fallback and the HTTP status where one applies. The UI shows them in German or English (PF-04).
 
-- Credential renewal runs only when the app starts (`refresh_session`). A request made later in a running app, for example after sleep or after the 7-day Plex token lifetime, does not renew on a 401. L3 shows whether this matters in practice.
-- `App` holds its session lock across network calls (sign-in poll, profile switch and server load, up to 25 seconds), so status and cancel wait behind them.
-- The UI is English only; the requirements name German and English (PF-04, Stage 2 and 5).
+Verification in the cloud environment, not on Windows: `cargo clippy --all-targets -- -D warnings` for the target `x86_64-pc-windows-msvc` passed with no warnings (SQLite linked from the system instead of compiled, because the MSVC C toolchain is not available there). The 26 offline tests passed in a Linux test harness that compiles the unchanged `app`, `catalog`, `plex`, `seerr` and `storage` modules with stand-ins for Tauri's runtime helper and DPAPI. TypeScript and the Vite build passed. No Windows binary was built or run; L0 does that.
 
 ## Owner decisions
 
@@ -47,11 +49,11 @@ These are recorded, not changed. Each needs the owner's decision before work sta
 | D1 | Personal relevance of the 19 parity areas | Decided 2026-12-11 and revised the same day after the owner's clarification: the Android app is the functional reference, Seerr/Jellyseerr and Trakt are Core, and the [classification](parity.md#personal-relevance-classification) orders work only. Nothing is optional, removed or deferred. |
 | D2 | Protected and managed Home profiles | Decided 2026-12-11: the three live cases are not applicable to Stage 1 acceptance while the account has no such profile. The feature stays implemented and in the baseline; code and fixture tests stay, and the cases run once such a profile exists. |
 | D3 | Remembered profile (PF-03) | Decided 2026-12-11: implement within Stage 1. Implemented; live check L5. |
-| D4 | Only if L3 fails | Proposal: renew on a 401 in every authenticated request and revalidate after Windows resume. |
+| D4 | Renewal on 401 and revalidation after resume | Implemented under the owner's work order of 2026-12-11; live check L3. |
 
 ## Remaining live checks
 
-Run on the owner's Windows 11 PC from the repository root, on branch `stage1-closeout`. Close Plexflix before each check unless the step says otherwise. Report for each check: passed or failed, the exact message shown, and the time.
+Run on the owner's Windows 11 PC from the repository root, on branch `stage1-closeout`. Close Plexflix before each check unless the step says otherwise. The app follows the Windows display language; button names below are given in English and read "Profil wechseln", "Erneut versuchen" and "Einstellungen" in German. The language can be changed in Settings. Report for each check: passed or failed, the exact message shown, and the time.
 
 ### L0 · Build and offline checks
 
@@ -65,7 +67,7 @@ cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D w
 npm.cmd run tauri build -- --debug --no-bundle
 ```
 
-Expected: all commands succeed; `cargo test` reports the previous offline tests plus `refresh_exchange_uses_documented_field_names`, `unexpected_status_is_not_reported_as_unreachable`, `remembered_profile_opens_only_while_present_and_unprotected` and `version_one_database_gains_remembered_profile` as passed.
+Expected: all commands succeed; `cargo test` reports 26 passed and 5 ignored (the live tests). New since the first revision, among others: `refresh_exchange_uses_documented_field_names`, `unexpected_status_is_not_reported_as_unreachable`, `remembered_profile_opens_only_while_present_and_unprotected`, `version_one_database_gains_remembered_profile`, `snapshot_does_not_wait_for_a_running_transition`, `results_of_a_replaced_profile_are_discarded`, `renewal_is_due_two_days_before_expiry` and the `catalog` tests. Then start the app once with `npm.cmd run smoke`; expected: `Packaged WebView rendered and initial Rust IPC passed.`
 
 This build upgrades the app database to schema 2 on its first start, and the earlier build cannot open a schema-2 database. Keep a copy for going back:
 
@@ -110,11 +112,12 @@ If it fails, the panic text names the cause:
 ### L3 · Sleep and wake
 
 1. Run `powercfg /a` and note whether the PC offers S3 or "Standby (S0 Low Power Idle)".
-2. Start Plexflix, choose the Primary Profile and wait for the five libraries.
+2. Start Plexflix. Expect the Primary Profile with Home and the five libraries in the sidebar.
 3. Leave Plexflix open. Choose Start → Power → Sleep, wait at least 5 minutes, then wake the PC.
-4. In the same, still open window, click "Switch profile", then the Primary Profile. This makes a fresh authenticated Plex and PMS request.
-5. Expected: the five libraries appear again without an error.
-6. Record the sleep and wake times:
+4. Click into the still open Plexflix window and wait about 20 seconds; the app checks the connection by itself. Then open Home and one library.
+5. Expected: rows and posters load without an error and without choosing the profile again. A short offline banner right after wake is fine if it disappears by itself or with "Try again".
+6. Network check: unplug the network or turn off Wi-Fi, open a library. Expected: the offline banner. Reconnect. Expected: the banner disappears and the library loads.
+7. Record the sleep and wake times:
 
 ```powershell
 Get-WinEvent -FilterHashtable @{LogName='System'; Id=42,107} -MaxEvents 4 | Format-Table TimeCreated, Id, ProviderName -AutoSize
@@ -124,7 +127,7 @@ Optional: repeat with the PC asleep overnight.
 
 ### L4 · Primary Profile reliability
 
-1. Start Plexflix three times in a row, closing it in between. Each time, expect the Primary Profile to open by itself without a new sign-in (L5), with the five libraries loaded from the saved server and no warning. If the profile picker appears, choose the Primary Profile and note it.
+1. Start Plexflix three times in a row, closing it in between. Each time, expect the Primary Profile to open by itself without a new sign-in (L5), with Home and the five libraries in the sidebar, loaded from the saved server, and no warning. If the profile picker appears, choose the Primary Profile and note it.
 2. Run the automated check on a fresh copy:
 
 ```powershell
@@ -140,8 +143,8 @@ Expected: `Primary profile selection succeeded with authorized PMS resources.`
 ### L5 · Remembered profile
 
 1. Start the new build. If the profile picker appears, choose the Primary Profile and wait for the five libraries. Close Plexflix.
-2. Start Plexflix again. Expected: the Primary Profile opens by itself with its five libraries, without the profile picker and without a warning.
-3. Optional: click "Switch profile", choose another unprotected profile, close and start again. Expected: that profile opens by itself. Switch back to the Primary Profile, close and start once more. Expected: the Primary Profile opens by itself.
+2. Start Plexflix again. Expected: the Primary Profile opens by itself with Home and its five libraries, without the profile picker and without a warning.
+3. Optional: in Settings click "Switch profile", choose another unprotected profile, close and start again. Expected: that profile opens by itself. Switch back to the Primary Profile, close and start once more. Expected: the Primary Profile opens by itself.
 
 ## Results
 

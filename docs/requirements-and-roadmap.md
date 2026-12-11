@@ -21,12 +21,12 @@
 | --- | --- |
 | 0. Final architecture review | Complete. Architecture approved for Windows 11 x64, with the playback decision held for separate approval. |
 | 1. Foundation and validation | Initial shell and connection implementation delivered. See the [Stage 1 status and test evidence](stage-1.md), the [acceptance report](stage-1-acceptance.md) for remaining live checks and the [playback proposal](playback-spike.md) for the separate approval gate. |
-| 2. Catalog and desktop UI | Branded shell, startup, Home, library pages, collections, search, media/person details, context actions and artwork pipeline. Test catalog integrity, stale data and keyboard/pointer interactions. Verify view state and mutations against the owner's PMS. |
+| 2. Catalog and desktop UI | Branded shell, startup, Home, library pages, collections, search, media/person details, context actions and artwork pipeline. Test catalog integrity, stale data and keyboard/pointer interactions. Verify view state and mutations against the owner's PMS. In progress, see [Stage 2 status](stage-2.md). |
 | 3. Playback | Implement the approved engine, stream planning, transport and track/quality controls, resume, timeline, chapters, marker skips, next episode and cleanup. Pass real Direct Play, Direct Stream and transcode cases with representative files on Windows. |
 | 4. Discovery and Requests | Connect Seerr/Jellyseerr, add Requests results to selected-server Plex search, and ship Discover, recommendation enrichment, requests and status reconciliation. Verify HTTPS and confirmed private LAN HTTP, connection and request permissions, and recovery for ambiguous submissions. |
 | 5. Release validation | Verify all parity rows or recorded approvals. Profile packaged builds, test accessibility, validate packaged runtime and native dependencies, review sensitive telemetry, and exercise signed install/update/uninstall on clean Windows 11. |
 
-Stage 1 is authorized. The [product scope register](parity.md#unresolved-product-scope-decisions) tracks unresolved decisions. Obtain explicit approval before implementing an affected feature with a proposed removal or deferral. Keep the 19 feature areas as the baseline and verify the installed Android snapshot when it becomes available. Within each stage, verify changes through their normal entry points and record the revision, environment, case and result.
+Stages 1 and 2 are authorized; the owner started Stage 2 on 2026-12-11 while the Stage 1 live checks are pending. The [product scope register](parity.md#unresolved-product-scope-decisions) tracks unresolved decisions. Obtain explicit approval before implementing an affected feature with a proposed removal or deferral. Keep the 19 feature areas as the baseline and verify the installed Android snapshot when it becomes available. Within each stage, verify changes through their normal entry points and record the revision, environment, case and result.
 
 ## Risks to resolve
 
