@@ -1,6 +1,6 @@
 # Stage 1 acceptance report
 
-**Status: not yet accepted.** Prepared 2026-12-11 on branch `stage1-closeout`. Stage 1 is accepted once the live checks L0–L4 below pass on the owner's PC and the owner has decided D1–D3. No new development stage starts before that. Playback and [ADR-007](decisions.md#adr-007--proposed-windows-playback-architecture) stay separate; there is no production libmpv integration.
+**Status: not yet accepted.** Prepared 2026-12-11 on branch `stage1-closeout`. Stage 1 is accepted once the live checks L0–L5 below pass on the owner's PC. The owner decided D1–D3 on 2026-12-11. No new development stage starts before that. Playback and [ADR-007](decisions.md#adr-007--proposed-windows-playback-architecture) stay separate; there is no production libmpv integration.
 
 Scope follows [ADR-008](decisions.md#adr-008--private-single-user-single-server-scope): one user, one Windows 11 x64 PC, one Plex account, one PMS with five libraries.
 
@@ -17,9 +17,9 @@ Scope follows [ADR-008](decisions.md#adr-008--private-single-user-single-server-
 | Revalidation after sleep/wake | Open | Run L3. |
 | Primary Profile and five libraries | Passed, reliability recheck pending | Run L4. |
 | Profile switching and isolation (unprotected) | Passed | Automated live run. |
-| Protected profile (correct and wrong PIN) | Decision D2 | The owner's account has no protected profile. |
-| Managed profile | Decision D2 | The owner's account has no managed profile. Fixture covers parsing. |
-| Remembered profile | Decision D3 | Not implemented; part of the PF-03 baseline. |
+| Protected profile (correct and wrong PIN) | Not applicable for Stage 1 | D2: the owner's account has no protected profile. Run once one exists. |
+| Managed profile | Not applicable for Stage 1 | D2: the owner's account has no managed profile. Fixture covers parsing. |
+| Remembered profile | Implemented, live pending | D3. Run L5. |
 | Two PMS instances | Not applicable | ADR-008. |
 | Android provenance | Passed | Binary identity verified. |
 
@@ -27,7 +27,8 @@ Scope follows [ADR-008](decisions.md#adr-008--private-single-user-single-server-
 
 - **Credential renewal.** Source review against the [Plex authentication documentation](https://developer.plex.tv/pms/) found that the refresh exchange sent the signed device JWT in the field `deviceJWT`, while `POST /api/v2/auth/token` expects `jwt`. The PIN exchange uses `deviceJWT` as a query parameter, which is why sign-in worked. The refresh response was read from `authToken`, while Plex documents `auth_token`. The adapter also mapped every unexpected HTTP status to "Could not reach Plex", which hid the real response. All three are fixed in `src-tauri/src/plex.rs`; an unexpected status now shows as "Plex rejected the request (HTTP n)". Server errors (5xx) while polling a sign-in are still retried as before. Two offline tests cover the field names and the status mapping.
 - **PIN expiry smoke.** `npm run smoke -- --live-expiry` aborted if a single WebView evaluation timed out during the 15-minute wait. The wait now tolerates single timeouts.
-- **Scope documents.** Requirements, roadmap, architecture, parity matrix, ADR-003 and the README now describe the private single-server case. ADR-008 records the owner's scope revision. The proposed personal-relevance classification of the 19 parity areas is in the [parity matrix](parity.md#proposed-personal-relevance-classification), marked as a proposal.
+- **Remembered profile (D3).** On start, the app revalidates the account and opens the last used unprotected profile by itself, including its saved server. If that profile is gone, protected or cannot open, the profile picker appears as before. Choosing a protected profile or disconnecting Plex clears the remembered profile; "Switch profile" lets the owner choose another, which is then remembered. Schema migration 002 adds the `remembered_profile` table; existing databases upgrade on first start. The UI calls the new `resume_session` command at startup; `refresh_session` is unchanged. Offline tests cover the migration from schema 1 and the auto-open rule.
+- **Scope documents.** Requirements, roadmap, architecture, parity matrix, ADR-003 and the README now describe the private single-server case. ADR-008 records the owner's scope revision. The personal-relevance classification of the 19 parity areas is in the [parity matrix](parity.md#personal-relevance-classification).
 
 The Rust changes were reviewed and formatted with rustfmt but not compiled: the crate builds only on Windows x64. L0 compiles and tests them.
 
@@ -41,12 +42,12 @@ These are recorded, not changed. Each needs the owner's decision before work sta
 
 ## Owner decisions
 
-| ID | Decision | Proposal |
+| ID | Decision | Status |
 | --- | --- | --- |
-| D1 | Personal relevance of the 19 parity areas | Accept the [proposed classification](parity.md#proposed-personal-relevance-classification). Confirm whether Seerr and Trakt are in use. Nothing is removed or deferred. |
-| D2 | Protected and managed Home profiles | Mark the three live cases not applicable for Stage 1 while the account has no such profile. Keep the code and fixture tests, and run the cases once such a profile exists. |
-| D3 | Remembered profile (PF-03) | Implement within Stage 1: on start, open the last used unprotected profile automatically, with "Switch profile" to change it; protected profiles always ask for the PIN. |
-| D4 | Only if L3 fails | Renew on a 401 in every authenticated request and revalidate after Windows resume. |
+| D1 | Personal relevance of the 19 parity areas | Decided 2026-12-11: the [classification](parity.md#personal-relevance-classification) is approved. Nothing is removed or deferred. Use of Seerr and Trakt is still to be confirmed. |
+| D2 | Protected and managed Home profiles | Decided 2026-12-11: the three live cases are not applicable for Stage 1 while the account has no such profile. Code and fixture tests stay; the cases run once such a profile exists. |
+| D3 | Remembered profile (PF-03) | Decided 2026-12-11: implement within Stage 1. Implemented; live check L5. |
+| D4 | Only if L3 fails | Proposal: renew on a 401 in every authenticated request and revalidate after Windows resume. |
 
 ## Remaining live checks
 
@@ -64,7 +65,15 @@ cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D w
 npm.cmd run tauri build -- --debug --no-bundle
 ```
 
-Expected: all commands succeed; `cargo test` reports the previous offline tests plus `refresh_exchange_uses_documented_field_names` and `unexpected_status_is_not_reported_as_unreachable` as passed.
+Expected: all commands succeed; `cargo test` reports the previous offline tests plus `refresh_exchange_uses_documented_field_names`, `unexpected_status_is_not_reported_as_unreachable`, `remembered_profile_opens_only_while_present_and_unprotected` and `version_one_database_gains_remembered_profile` as passed.
+
+This build upgrades the app database to schema 2 on its first start, and the earlier build cannot open a schema-2 database. Keep a copy for going back:
+
+```powershell
+$backup = Join-Path $env:LOCALAPPDATA ("plexflix-backup-" + (Get-Date -Format yyyyMMddHHmmss))
+New-Item -ItemType Directory $backup | Out-Null
+Copy-Item "$env:LOCALAPPDATA\app.plexflix.desktop\plexflix.db*" $backup
+```
 
 ### L1 · Live PIN expiry
 
@@ -115,7 +124,7 @@ Optional: repeat with the PC asleep overnight.
 
 ### L4 · Primary Profile reliability
 
-1. Start Plexflix three times in a row, closing it in between. Each time, expect the profile picker without a new sign-in; choose the Primary Profile and expect the five libraries to load on their own (saved server) without a warning.
+1. Start Plexflix three times in a row, closing it in between. Each time, expect the Primary Profile to open by itself without a new sign-in (L5), with the five libraries loaded from the saved server and no warning. If the profile picker appears, choose the Primary Profile and note it.
 2. Run the automated check on a fresh copy:
 
 ```powershell
@@ -128,6 +137,12 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml live_primary_profile --
 
 Expected: `Primary profile selection succeeded with authorized PMS resources.`
 
+### L5 · Remembered profile
+
+1. Start the new build. If the profile picker appears, choose the Primary Profile and wait for the five libraries. Close Plexflix.
+2. Start Plexflix again. Expected: the Primary Profile opens by itself with its five libraries, without the profile picker and without a warning.
+3. Optional: click "Switch profile", choose another unprotected profile, close and start again. Expected: that profile opens by itself. Switch back to the Primary Profile, close and start once more. Expected: the Primary Profile opens by itself.
+
 ## Results
 
-To be recorded here from the owner's runs of L0–L4, with date, revision and outcome.
+To be recorded here from the owner's runs of L0–L5, with date, revision and outcome.

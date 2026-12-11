@@ -8,6 +8,7 @@ fn main() {
             "switch_profile",
             "select_server",
             "refresh_session",
+            "resume_session",
             "sign_out",
             "sign_out_profile",
         ]),

@@ -37,6 +37,11 @@ async fn refresh_session(app: State<'_, App>) -> Result<Snapshot> {
 }
 
 #[tauri::command]
+async fn resume_session(app: State<'_, App>) -> Result<Snapshot> {
+    app.resume_session().await
+}
+
+#[tauri::command]
 async fn switch_profile(app: State<'_, App>, id: String, pin: String) -> Result<Snapshot> {
     app.switch_profile(id, pin).await
 }
@@ -69,6 +74,7 @@ pub(crate) fn run() {
             poll_sign_in,
             cancel_sign_in,
             refresh_session,
+            resume_session,
             switch_profile,
             select_server,
             sign_out_profile,

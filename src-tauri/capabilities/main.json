@@ -11,6 +11,7 @@
     "allow-switch-profile",
     "allow-select-server",
     "allow-refresh-session",
+    "allow-resume-session",
     "allow-sign-out",
     "allow-sign-out-profile"
   ]

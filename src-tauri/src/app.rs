@@ -226,6 +226,16 @@ impl App {
     }
 }
 
+/// The remembered profile opens by itself only while it still exists and has
+/// no PIN; otherwise the profile picker is shown.
+fn auto_profile(remembered: Option<&str>, profiles: &[Profile]) -> Option<String> {
+    let id = remembered?;
+    profiles
+        .iter()
+        .find(|profile| profile.uuid == id && !profile.pin_required)
+        .map(|profile| profile.uuid.clone())
+}
+
 fn plex_error(error: plex::Error) -> String {
     error.message()
 }
@@ -235,6 +245,59 @@ fn storage_error() -> String {
 }
 
 impl App {
+    async fn select_profile(&self, session: &mut Session, id: &str, pin: &str) -> Result<()> {
+        let profile = session
+            .profiles
+            .iter()
+            .find(|profile| profile.uuid == id)
+            .ok_or("Plex profile unavailable.")?;
+        let pin_required = profile.pin_required;
+        if pin_required && (pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit())) {
+            return Err("Enter the four-digit Plex Home PIN.".into());
+        }
+        let token = session.token.as_ref().ok_or("Sign in to Plex first.")?;
+        let account = session
+            .account
+            .clone()
+            .ok_or("Refresh your Plex session first.")?;
+        // Plex already authenticated this identity. Switching the unprotected
+        // primary profile can return a credential Plex then rejects for resources.
+        let switched_token = if id == account && !pin_required {
+            None
+        } else {
+            Some(
+                self.plex
+                    .switch_profile(token, id, pin)
+                    .await
+                    .map_err(plex_error)?,
+            )
+        };
+        let profile_token = switched_token.as_ref().unwrap_or(token);
+        let servers = self.plex.servers(profile_token).await.map_err(plex_error)?;
+        let store = self.store.clone();
+        let profile_id = id.to_owned();
+        // Only an unprotected profile opens by itself on the next start; choosing
+        // a protected profile forgets the remembered one so the picker appears.
+        let preferred = tokio::task::spawn_blocking(move || {
+            let remembered = (!pin_required).then_some(profile_id.as_str());
+            store.set_remembered_profile(&account, remembered)?;
+            store.preferred_server(&account, &profile_id)
+        })
+        .await
+        .map_err(|_| storage_error())?
+        .map_err(|_| storage_error())?;
+        session.clear_profile();
+        session.active_profile = Some(id.to_owned());
+        session.servers = servers;
+        if let Some(server) =
+            preferred.filter(|id| session.servers.iter().any(|server| &server.id == id))
+        {
+            // Keep the new profile accessible when its last server is currently offline.
+            let _ = self.load_server(session, &server).await;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn snapshot(&self) -> Result<Snapshot> {
         Ok(self.session.lock().await.snapshot())
     }
@@ -333,48 +396,28 @@ impl App {
     pub(crate) async fn switch_profile(&self, id: String, pin: String) -> Result<Snapshot> {
         let pin = Zeroizing::new(pin);
         let mut session = self.session.lock().await;
-        let profile = session
-            .profiles
-            .iter()
-            .find(|profile| profile.uuid == id)
-            .ok_or("Plex profile unavailable.")?;
-        if profile.pin_required
-            && (pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()))
+        self.select_profile(&mut session, &id, &pin).await?;
+        Ok(session.snapshot())
+    }
+
+    /// Startup path: revalidate the account, then open the remembered
+    /// unprotected profile. Falls back to the profile picker if it cannot open.
+    pub(crate) async fn resume_session(&self) -> Result<Snapshot> {
+        let mut session = self.session.lock().await;
+        self.refresh_identity(&mut session).await?;
+        if session.active_profile.is_none()
+            && let Some(account) = session.account.clone()
         {
-            return Err("Enter the four-digit Plex Home PIN.".into());
-        }
-        let token = session.token.as_ref().ok_or("Sign in to Plex first.")?;
-        let account = session
-            .account
-            .clone()
-            .ok_or("Refresh your Plex session first.")?;
-        // Plex already authenticated this identity. Switching the unprotected
-        // primary profile can return a credential Plex then rejects for resources.
-        let switched_token = if id == account && !profile.pin_required {
-            None
-        } else {
-            Some(
-                self.plex
-                    .switch_profile(token, &id, &pin)
+            let store = self.store.clone();
+            let remembered =
+                tokio::task::spawn_blocking(move || store.remembered_profile(&account))
                     .await
-                    .map_err(plex_error)?,
-            )
-        };
-        let profile_token = switched_token.as_ref().unwrap_or(token);
-        let servers = self.plex.servers(profile_token).await.map_err(plex_error)?;
-        session.clear_profile();
-        session.active_profile = Some(id.clone());
-        session.servers = servers;
-        let store = self.store.clone();
-        let preferred = tokio::task::spawn_blocking(move || store.preferred_server(&account, &id))
-            .await
-            .map_err(|_| storage_error())?
-            .map_err(|_| storage_error())?;
-        if let Some(server) =
-            preferred.filter(|id| session.servers.iter().any(|server| &server.id == id))
-        {
-            // Keep the new profile accessible when its last server is currently offline.
-            let _ = self.load_server(&mut session, &server).await;
+                    .ok()
+                    .and_then(|result| result.ok())
+                    .flatten();
+            if let Some(id) = auto_profile(remembered.as_deref(), &session.profiles) {
+                let _ = self.select_profile(&mut session, &id, "").await;
+            }
         }
         Ok(session.snapshot())
     }
@@ -393,6 +436,11 @@ impl App {
 
     pub(crate) async fn sign_out(&self) -> Result<Snapshot> {
         let mut session = self.session.lock().await;
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || store.forget_remembered_profiles())
+            .await
+            .map_err(|_| storage_error())?
+            .map_err(|_| storage_error())?;
         self.save_token(None).await?;
         *session = Session::default();
         Ok(session.snapshot())
@@ -449,6 +497,29 @@ mod acceptance {
             assert!(!result.servers.is_empty());
             println!("Primary profile selection succeeded with authorized PMS resources.");
         });
+    }
+
+    #[test]
+    fn remembered_profile_opens_only_while_present_and_unprotected() {
+        let profiles = [
+            Profile {
+                uuid: "primary".into(),
+                title: "Primary".into(),
+                pin_required: false,
+            },
+            Profile {
+                uuid: "locked".into(),
+                title: "Locked".into(),
+                pin_required: true,
+            },
+        ];
+        assert_eq!(
+            auto_profile(Some("primary"), &profiles).as_deref(),
+            Some("primary")
+        );
+        assert_eq!(auto_profile(Some("locked"), &profiles), None);
+        assert_eq!(auto_profile(Some("removed"), &profiles), None);
+        assert_eq!(auto_profile(None, &profiles), None);
     }
 
     #[test]

@@ -33,7 +33,7 @@ function Plexflix() {
       setSession(initial);
       if (initial.signedIn) {
         try {
-          setSession(await invoke<Snapshot>("refresh_session"));
+          setSession(await invoke<Snapshot>("resume_session"));
         } catch (failure) {
           setSession(await invoke<Snapshot>("snapshot"));
           throw failure;

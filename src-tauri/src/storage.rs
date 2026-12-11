@@ -20,14 +20,16 @@ impl Store {
         let mut connection = Connection::open(path)?;
         let tx = connection.transaction()?;
         let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        match version {
-            0 => {
-                tx.execute_batch(include_str!("../migrations/001-foundation.sql"))?;
-                tx.pragma_update(None, "user_version", 1)?;
-            }
-            1 => {}
-            _ => return Err("unsupported database schema version".into()),
+        if version > 2 {
+            return Err("unsupported database schema version".into());
         }
+        if version < 1 {
+            tx.execute_batch(include_str!("../migrations/001-foundation.sql"))?;
+        }
+        if version < 2 {
+            tx.execute_batch(include_str!("../migrations/002-remembered-profile.sql"))?;
+        }
+        tx.pragma_update(None, "user_version", 2)?;
         tx.commit()?;
         Ok(Self(Mutex::new(connection)))
     }
@@ -105,6 +107,44 @@ impl Store {
              ON CONFLICT(account_id, profile_id) DO UPDATE SET server_id = excluded.server_id",
             params![account, profile, server],
         )?;
+        Ok(())
+    }
+
+    pub(crate) fn remembered_profile(&self, account: &str) -> Result<Option<String>> {
+        let connection = self.0.lock().map_err(|_| "database unavailable")?;
+        Ok(connection
+            .query_row(
+                "SELECT profile_id FROM remembered_profile WHERE account_id = ?1",
+                params![account],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Remembers the profile to open on the next start, or forgets it with `None`.
+    pub(crate) fn set_remembered_profile(
+        &self,
+        account: &str,
+        profile: Option<&str>,
+    ) -> Result<()> {
+        let connection = self.0.lock().map_err(|_| "database unavailable")?;
+        match profile {
+            Some(profile) => connection.execute(
+                "INSERT INTO remembered_profile VALUES (?1, ?2)
+                 ON CONFLICT(account_id) DO UPDATE SET profile_id = excluded.profile_id",
+                params![account, profile],
+            )?,
+            None => connection.execute(
+                "DELETE FROM remembered_profile WHERE account_id = ?1",
+                params![account],
+            )?,
+        };
+        Ok(())
+    }
+
+    pub(crate) fn forget_remembered_profiles(&self) -> Result<()> {
+        let connection = self.0.lock().map_err(|_| "database unavailable")?;
+        connection.execute("DELETE FROM remembered_profile", [])?;
         Ok(())
     }
 }
@@ -193,6 +233,44 @@ mod tests {
             );
             store.set_account_token(None).unwrap();
             assert!(store.account_token().unwrap().is_none());
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn version_one_database_gains_remembered_profile() {
+        let path = std::env::temp_dir().join(format!("plexflix-{}.db", Uuid::new_v4()));
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(include_str!("../migrations/001-foundation.sql"))
+                .unwrap();
+            connection.pragma_update(None, "user_version", 1).unwrap();
+        }
+        {
+            let store = Store::open(&path).unwrap();
+            assert!(store.remembered_profile("account-a").unwrap().is_none());
+            store
+                .set_remembered_profile("account-a", Some("profile-a"))
+                .unwrap();
+            store
+                .set_remembered_profile("account-a", Some("profile-b"))
+                .unwrap();
+            store
+                .set_remembered_profile("account-c", Some("profile-c"))
+                .unwrap();
+        }
+        {
+            let store = Store::open(&path).unwrap();
+            assert_eq!(
+                store.remembered_profile("account-a").unwrap().as_deref(),
+                Some("profile-b")
+            );
+            store.set_remembered_profile("account-a", None).unwrap();
+            assert!(store.remembered_profile("account-a").unwrap().is_none());
+            assert!(store.remembered_profile("account-c").unwrap().is_some());
+            store.forget_remembered_profiles().unwrap();
+            assert!(store.remembered_profile("account-c").unwrap().is_none());
         }
         std::fs::remove_file(path).unwrap();
     }

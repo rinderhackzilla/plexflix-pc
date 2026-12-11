@@ -24,15 +24,15 @@ The [source audit](android-reference.md) identifies the two 0.9.1 snapshots and 
 | PF-18 | Hierarchical settings for Player, Audio, Connections, Theme and About; library pins and reconnect; debug diagnostics (`SettingsScreen`, `SettingsHierarchy`, `SettingsRepository`). | Desktop settings preserve appearance, DE/EN, preferred audio language, original/bandwidth quality presets, autoplay/countdown, subtitle size, auto-skip and per-profile connection choices. Preserve sanitized troubleshooting and review diagnostics visibility. | 1–5 |
 | PF-19 | Trending source selection/fallback and supplemental Plex online metadata, Seerr, Trakt and TMDB artwork (`ExternalTrendingRepositoryImpl`, `HomeHeroUseCase`). | Validate equivalent provider capabilities, keep fallback and personal/media status boundaries. Determine whether configured Trakt is used in the active deployment before choosing its setup surface. | 4 |
 
-## Proposed personal-relevance classification
+## Personal-relevance classification
 
-**Status: proposal, not yet approved by the owner.** The classification sets priority only. It removes and defers nothing; every row keeps its acceptance criteria and stage until the owner decides otherwise.
+**Status: approved by the owner on 2026-12-11.** The classification sets priority only. It removes and defers nothing; every row keeps its acceptance criteria and stage until the owner decides otherwise.
 
 | Class | Meaning | Proposed rows |
 | --- | --- | --- |
 | Core | Used every day; must be reliable before the owner switches to Plexflix for Windows. | PF-01, PF-02, PF-03 (Primary Profile and remembered profile), PF-04, PF-05, PF-06, PF-07, PF-08, PF-11 (Plex part), PF-15, PF-16, PF-17 |
 | Important | Used regularly; keep at parity, may follow the core rows within the same stage. | PF-09, PF-10, PF-18 |
-| Depends on owner's setup | Needed only if the owner uses the service. Owner to confirm use of Seerr and Trakt. | PF-11 (Requests part), PF-12, PF-13, PF-14, PF-19 |
+| Depends on owner's setup | Needed only if the owner uses the service. Whether Seerr and Trakt are in use is still to be confirmed by the owner. | PF-11 (Requests part), PF-12, PF-13, PF-14, PF-19 |
 | On demand | Kept in the baseline, accepted live once a matching profile exists. | PF-03 protected and managed Home profiles |
 
 ## Product decisions incorporated in the proposal
