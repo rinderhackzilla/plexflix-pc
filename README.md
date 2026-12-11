@@ -1,8 +1,8 @@
 # Plexflix for Windows
 
-Plexflix is a Windows 11 desktop client for Plex Media Server, with optional Seerr discovery and requests. It brings the Android app’s Velvet Gallery identity and media workflows to a resizable desktop interface.
+Plexflix for Windows is the Windows version of the Android app Plexflix: a Windows 11 desktop client for Plex Media Server with Seerr/Jellyseerr discovery and requests and Trakt enrichment. The Android app is the functional reference. Plexflix for Windows carries its features and Velvet Gallery identity over to a resizable desktop interface with mouse and keyboard, without reducing the feature set.
 
-Plexflix for Windows is a private client for one user, one Windows 11 PC, one Plex account and one PMS. See the [scope revision](docs/decisions.md#adr-008--private-single-user-single-server-scope).
+It is used privately by one user on one Windows 11 PC with one Plex account and one PMS. See the [scope decision](docs/decisions.md#adr-008--private-single-user-single-server-scope).
 
 The approved initial target is Windows 11 x64. Stage 1 uses Tauri 2, React and TypeScript, Rust and Tokio, and SQLite. The architecture retains Plex QR and browser sign-in, supports confirmed private LAN HTTP for Seerr, and connects to one Plex Media Server. libmpv remains a candidate for the Windows playback spike.
 

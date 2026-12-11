@@ -2,7 +2,7 @@
 
 **Status: not yet accepted.** Prepared 2026-12-11 on branch `stage1-closeout`. Stage 1 is accepted once the live checks L0–L5 below pass on the owner's PC. The owner decided D1–D3 on 2026-12-11. No new development stage starts before that. Playback and [ADR-007](decisions.md#adr-007--proposed-windows-playback-architecture) stay separate; there is no production libmpv integration.
 
-Scope follows [ADR-008](decisions.md#adr-008--private-single-user-single-server-scope): one user, one Windows 11 x64 PC, one Plex account, one PMS with five libraries.
+Plexflix for Windows is the Windows version of the Android app, which is the functional reference ([ADR-005](decisions.md#adr-005--android-parity-and-requests)). [ADR-008](decisions.md#adr-008--private-single-user-single-server-scope) narrows the deployment to one user, one Windows 11 x64 PC, one Plex account and one PMS with five libraries, not the feature set.
 
 ## Criteria
 
@@ -17,10 +17,10 @@ Scope follows [ADR-008](decisions.md#adr-008--private-single-user-single-server-
 | Revalidation after sleep/wake | Open | Run L3. |
 | Primary Profile and five libraries | Passed, reliability recheck pending | Run L4. |
 | Profile switching and isolation (unprotected) | Passed | Automated live run. |
-| Protected profile (correct and wrong PIN) | Not applicable for Stage 1 | D2: the owner's account has no protected profile. Run once one exists. |
-| Managed profile | Not applicable for Stage 1 | D2: the owner's account has no managed profile. Fixture covers parsing. |
+| Protected profile (correct and wrong PIN) | Not applicable to Stage 1 acceptance | D2: the owner's account has no protected profile. The feature stays; run once one exists. |
+| Managed profile | Not applicable to Stage 1 acceptance | D2: the owner's account has no managed profile. The feature stays; fixture covers parsing. |
 | Remembered profile | Implemented, live pending | D3. Run L5. |
-| Two PMS instances | Not applicable | ADR-008. |
+| Two PMS instances | Not applicable | ADR-008: the owner uses one PMS. Server choice stays as implemented. |
 | Android provenance | Passed | Binary identity verified. |
 
 ## Changes in this revision
@@ -28,7 +28,7 @@ Scope follows [ADR-008](decisions.md#adr-008--private-single-user-single-server-
 - **Credential renewal.** Source review against the [Plex authentication documentation](https://developer.plex.tv/pms/) found that the refresh exchange sent the signed device JWT in the field `deviceJWT`, while `POST /api/v2/auth/token` expects `jwt`. The PIN exchange uses `deviceJWT` as a query parameter, which is why sign-in worked. The refresh response was read from `authToken`, while Plex documents `auth_token`. The adapter also mapped every unexpected HTTP status to "Could not reach Plex", which hid the real response. All three are fixed in `src-tauri/src/plex.rs`; an unexpected status now shows as "Plex rejected the request (HTTP n)". Server errors (5xx) while polling a sign-in are still retried as before. Two offline tests cover the field names and the status mapping.
 - **PIN expiry smoke.** `npm run smoke -- --live-expiry` aborted if a single WebView evaluation timed out during the 15-minute wait. The wait now tolerates single timeouts.
 - **Remembered profile (D3).** On start, the app revalidates the account and opens the last used unprotected profile by itself, including its saved server. If that profile is gone, protected or cannot open, the profile picker appears as before. Choosing a protected profile or disconnecting Plex clears the remembered profile; "Switch profile" lets the owner choose another, which is then remembered. Schema migration 002 adds the `remembered_profile` table; existing databases upgrade on first start. The UI calls the new `resume_session` command at startup; `refresh_session` is unchanged. Offline tests cover the migration from schema 1 and the auto-open rule.
-- **Scope documents.** Requirements, roadmap, architecture, parity matrix, ADR-003 and the README now describe the private single-server case. ADR-008 records the owner's scope revision. The personal-relevance classification of the 19 parity areas is in the [parity matrix](parity.md#personal-relevance-classification).
+- **Scope documents.** Requirements, roadmap, architecture, parity matrix, ADR-003 and the README now describe the private single-server deployment. After the owner's clarification they also state that the Android app is the functional reference, that Seerr/Jellyseerr and Trakt are part of parity, and that no feature is optional, removed or deferred without the owner's approval. ADR-008 records the owner's scope revision. The personal-relevance classification of the 19 parity areas is in the [parity matrix](parity.md#personal-relevance-classification).
 
 The Rust changes were reviewed and formatted with rustfmt but not compiled: the crate builds only on Windows x64. L0 compiles and tests them.
 
@@ -44,8 +44,8 @@ These are recorded, not changed. Each needs the owner's decision before work sta
 
 | ID | Decision | Status |
 | --- | --- | --- |
-| D1 | Personal relevance of the 19 parity areas | Decided 2026-12-11: the [classification](parity.md#personal-relevance-classification) is approved. Nothing is removed or deferred. Use of Seerr and Trakt is still to be confirmed. |
-| D2 | Protected and managed Home profiles | Decided 2026-12-11: the three live cases are not applicable for Stage 1 while the account has no such profile. Code and fixture tests stay; the cases run once such a profile exists. |
+| D1 | Personal relevance of the 19 parity areas | Decided 2026-12-11 and revised the same day after the owner's clarification: the Android app is the functional reference, Seerr/Jellyseerr and Trakt are Core, and the [classification](parity.md#personal-relevance-classification) orders work only. Nothing is optional, removed or deferred. |
+| D2 | Protected and managed Home profiles | Decided 2026-12-11: the three live cases are not applicable to Stage 1 acceptance while the account has no such profile. The feature stays implemented and in the baseline; code and fixture tests stay, and the cases run once such a profile exists. |
 | D3 | Remembered profile (PF-03) | Decided 2026-12-11: implement within Stage 1. Implemented; live check L5. |
 | D4 | Only if L3 fails | Proposal: renew on a 401 in every authenticated request and revalidate after Windows resume. |
 

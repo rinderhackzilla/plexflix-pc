@@ -1,6 +1,6 @@
 # Proposed architecture decisions
 
-ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. ADR-004 records the approved evaluation gate. Selection and production integration of a playback engine remain subject to separate approval.
+ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. ADR-005 and ADR-008 carry the owner's product scope clarification of 2026-12-11. ADR-004 records the approved evaluation gate. Selection and production integration of a playback engine remain subject to separate approval.
 
 ## ADR-001 · Windows host and layer boundaries
 
@@ -12,7 +12,7 @@ ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. 
 
 ## ADR-002 · Official Plex sign-in and protected storage
 
-**Context.** Account, profile and PMS credentials have different scopes, and Seerr’s optional SSO requires a Plex credential.
+**Context.** Account, profile and PMS credentials have different scopes, and Seerr’s Plex SSO requires a Plex credential.
 
 **Decision.** Provide QR sign-in and manual short-code entry through the official Plex link page in the system browser. Use the documented Plex JWT PIN and refresh flow as the design target. Persist installation keys and credentials with current-user DPAPI. Plex and PMS connections use validated HTTPS. The Seerr LAN transport option is covered in ADR-006.
 
@@ -34,13 +34,15 @@ ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. 
 
 **Consequence.** Submit a playback architecture decision after reviewing the Windows spike results, including the engine, rendering path and any parity gaps. Playback telemetry and PMS session synchronization have independent responsibilities. [mpv client API](https://github.com/mpv-player/mpv/blob/master/include/mpv/client.h) · [mpv licensing](https://github.com/mpv-player/mpv/blob/master/Copyright)
 
-## ADR-005 · Android parity and optional Requests
+## ADR-005 · Android parity and Requests
 
 **Context.** Android is the behavioral reference. Two snapshots share the 0.9.1 version, and Seerr provides distinct product workflows.
 
-**Decision.** Use `main` as the primary reference and the earlier `Lead-Dev` release snapshot for comparison. Preserve Plexflix product workflows through desktop controls and keep Seerr optional. Track deviations through the [parity matrix](parity.md) and obtain explicit product approval before adopting them.
+**Decision.** Use `main` as the primary reference and the earlier `Lead-Dev` release snapshot for comparison. Preserve Plexflix product workflows through desktop controls. Seerr/Jellyseerr Requests are part of the product; as on Android, the user connects the endpoint and may skip that step, and Plex features keep working without it. Track deviations through the [parity matrix](parity.md) and obtain explicit product approval before adopting them.
 
 **Consequence.** The 19 parity feature areas remain the functional baseline. Maintain the unresolved scope register, approve each proposed removal or deferral before implementing the affected feature, and verify the installed reference baseline when available. The Android reference remains read-only.
+
+**Clarification (owner, 2026-12-11).** Plexflix for Windows is the Windows version of the Android app, not a new or reduced Plex client. The Android app is the authoritative functional reference, and its features are carried over as completely as is sensible. Interaction is adapted to mouse, keyboard and desktop; the feature set is not reduced. Seerr/Jellyseerr stays, and Trakt stays part of the parity review. No integration is ranked lower because it sits outside the Plex core, and no feature is removed, deferred or classified as not relevant without the owner's explicit approval.
 
 ## ADR-006 · Opt-in Seerr HTTP on a private LAN
 
@@ -68,9 +70,9 @@ Use WASAPI decoded PCM by default with actual device and channel telemetry. Allo
 
 **Status.** Accepted by the owner in the project handover on 2026-12-11.
 
-**Context.** Plexflix for Windows is used privately by its owner on one Windows 11 x64 PC with one Plex account, one PMS and five libraries. Requirements written for several servers and users add work and acceptance cases with no value for that use.
+**Context.** Plexflix for Windows is used privately by its owner on one Windows 11 x64 PC with one Plex account, one PMS and five libraries. Requirements written for several servers and users add work and acceptance cases with no value for that use. This decision narrows the deployment, not the Android feature set (see the clarification in ADR-005).
 
-**Decision.** Support one PMS. Do not develop or accept multi-PMS switching, aggregation or global search, and do not add multi-user or enterprise infrastructure or speculative abstractions. Keep the implemented server-scoped identifiers, server list and per-profile server preference as they are, since removing them is not requested. The Primary Profile must work reliably. Support further Plex Home profiles, including protected and managed profiles, to the extent the owner needs them. Security and reliable credential handling remain mandatory. The 19 Android parity areas remain the baseline and are to be classified by personal relevance; no feature is removed or deferred without the owner's explicit approval.
+**Decision.** Support one PMS. Do not develop or accept multi-PMS switching, aggregation or global search, and do not add multi-user or enterprise infrastructure or speculative abstractions. Keep the implemented server-scoped identifiers, server list and per-profile server preference as they are, since removing them is not requested. The Primary Profile must work reliably. Protected and managed Plex Home profiles stay implemented as on Android; their live acceptance runs once the owner has such a profile. Security and reliable credential handling remain mandatory. All 19 Android parity areas remain the baseline. Their classification orders the work only and never marks a feature optional, removable or not relevant; no feature is removed, deferred or classified as not relevant without the owner's explicit approval.
 
 **Consequence.** The two-PMS acceptance case is not applicable. Requirements, roadmap, architecture and parity text refer to one PMS. Any further scope change, including the parity classification, needs the owner's approval before it is recorded as decided.
 
