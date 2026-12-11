@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use futures_util::future::join;
+use futures_util::future::{join, join_all, join3};
 use serde::Serialize;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -348,8 +348,33 @@ impl From<Result<Vec<Item>>> for Row {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Home {
+    /// The title Home leads with. Until the trending sources of Stage 4 exist
+    /// this is the local fallback: the latest started title, else the newest.
+    hero: Option<Item>,
     continue_watching: Row,
     recently_added: Row,
+    /// Recommendation hubs of the film and series libraries. They are
+    /// supplementary; a failing library leaves Home usable.
+    recommendations: Vec<Hub>,
+}
+
+/// Credits of a person in one library.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Credits {
+    library: String,
+    title: String,
+    items: Vec<Item>,
+}
+
+/// Picks the Home hero from local rows: an item with a backdrop, preferring
+/// what the profile is watching, then what was added last.
+fn local_hero(continue_watching: &[Item], recently_added: &[Item]) -> Option<Item> {
+    continue_watching
+        .iter()
+        .chain(recently_added)
+        .find(|item| item.art.is_some() && item.rating_key.is_some())
+        .cloned()
 }
 
 #[derive(Serialize)]
@@ -365,6 +390,9 @@ pub(crate) struct Details {
     item: Item,
     children: Vec<Item>,
     similar: Vec<Item>,
+    extras: Vec<Item>,
+    /// The episode to continue with, for a series or a season.
+    next_up: Option<Item>,
 }
 
 impl App {
@@ -963,13 +991,27 @@ impl App {
     // Catalog (Stage 2). These reads do not wait for `flow`.
 
     pub(crate) async fn home(&self) -> Result<Home> {
-        let (continue_watching, recently_added) = join(
+        let video_sections: Vec<String> = self
+            .state()
+            .libraries
+            .iter()
+            .filter(|library| matches!(library.kind.as_str(), "movie" | "show"))
+            .map(|library| library.id.clone())
+            .collect();
+        let (continue_watching, recently_added, hubs) = join3(
             self.with_server(move |connection| async move {
                 catalog::continue_watching(&self.plex, &connection).await
             }),
             self.with_server(move |connection| async move {
-                catalog::recently_added(&self.plex, &connection).await
+                catalog::recently_added(&self.plex, &connection)
+                    .await
+                    .map(catalog::group_recent)
             }),
+            join_all(video_sections.iter().map(|section| {
+                self.with_server(move |connection| async move {
+                    catalog::section_hubs(&self.plex, &connection, section).await
+                })
+            })),
         )
         .await;
         for row in [&continue_watching, &recently_added] {
@@ -982,10 +1024,71 @@ impl App {
                 return Err(error.clone());
             }
         }
+        let recommendations = hubs
+            .into_iter()
+            .filter_map(Result::ok)
+            .flatten()
+            .filter(catalog::recommendation_hub)
+            .take(8)
+            .collect();
+        let hero = local_hero(
+            continue_watching.as_deref().unwrap_or_default(),
+            recently_added.as_deref().unwrap_or_default(),
+        );
         Ok(Home {
+            hero,
             continue_watching: continue_watching.into(),
             recently_added: recently_added.into(),
+            recommendations,
         })
+    }
+
+    /// A library's own home: the PMS hubs of that section.
+    pub(crate) async fn library_hubs(&self, section: String) -> Result<Vec<Hub>> {
+        let section = &section;
+        self.with_server(move |connection| async move {
+            catalog::section_hubs(&self.plex, &connection, section).await
+        })
+        .await
+    }
+
+    /// Titles a person appears in, per film and series library. A library
+    /// that fails is left out as long as another one answered.
+    pub(crate) async fn person(&self, id: String) -> Result<Vec<Credits>> {
+        catalog::identifier(&id).map_err(|_| failure("invalidRequest"))?;
+        let libraries: Vec<(String, String)> = self
+            .state()
+            .libraries
+            .iter()
+            .filter(|library| matches!(library.kind.as_str(), "movie" | "show"))
+            .map(|library| (library.id.clone(), library.title.clone()))
+            .collect();
+        let id = &id;
+        let results = join_all(libraries.iter().map(|(section, _)| {
+            self.with_server(move |connection| async move {
+                catalog::person_items(&self.plex, &connection, section, id).await
+            })
+        }))
+        .await;
+        let mut credits = Vec::new();
+        let mut first_error = None;
+        for ((section, title), result) in libraries.into_iter().zip(results) {
+            match result {
+                Ok(items) if !items.is_empty() => credits.push(Credits {
+                    library: section,
+                    title,
+                    items,
+                }),
+                Ok(_) => {}
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        match first_error {
+            Some(error) if credits.is_empty() => Err(error),
+            _ => Ok(credits),
+        }
     }
 
     pub(crate) async fn library_items(
@@ -1060,21 +1163,58 @@ impl App {
         } else {
             Vec::new()
         };
-        // Related titles are supplementary; their failure leaves the details usable.
-        let similar = if matches!(item.kind.as_str(), "movie" | "show") {
-            self.with_server(move |connection| async move {
-                catalog::similar(&self.plex, &connection, key).await
-            })
-            .await
-            .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        // Related titles, extras and next-up are supplementary; their failure
+        // leaves the details usable.
+        let related = matches!(item.kind.as_str(), "movie" | "show");
+        let (similar, extras, next_up) = join3(
+            async {
+                if !related {
+                    return Vec::new();
+                }
+                self.with_server(move |connection| async move {
+                    catalog::similar(&self.plex, &connection, key).await
+                })
+                .await
+                .unwrap_or_default()
+            },
+            async {
+                if !related {
+                    return Vec::new();
+                }
+                self.with_server(move |connection| async move {
+                    catalog::extras(&self.plex, &connection, key).await
+                })
+                .await
+                .unwrap_or_default()
+            },
+            self.next_up(&item, &children),
+        )
+        .await;
         Ok(Details {
             item,
             children,
             similar,
+            extras,
+            next_up,
         })
+    }
+
+    async fn next_up(&self, item: &Item, children: &[Item]) -> Option<Item> {
+        match item.kind.as_str() {
+            "season" => catalog::next_episode(children).cloned(),
+            "show" => {
+                let season = catalog::next_season(children)?.rating_key.clone()?;
+                let season = &season;
+                let episodes = self
+                    .with_server(move |connection| async move {
+                        catalog::children(&self.plex, &connection, season).await
+                    })
+                    .await
+                    .ok()?;
+                catalog::next_episode(&episodes).cloned()
+            }
+            _ => None,
+        }
     }
 
     pub(crate) async fn search(&self, query: String) -> Result<Vec<Hub>> {
@@ -1125,6 +1265,27 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_hero_prefers_started_titles_with_a_backdrop() {
+        let item = |key: &str, art: bool| Item {
+            rating_key: Some(key.into()),
+            kind: "movie".into(),
+            art: art.then(|| format!("/library/metadata/{key}/art/1")),
+            ..Item::default()
+        };
+        let started = [item("1", false), item("2", true)];
+        let added = [item("3", true)];
+        assert_eq!(
+            local_hero(&started, &added).and_then(|hero| hero.rating_key),
+            Some("2".into())
+        );
+        assert_eq!(
+            local_hero(&started[..1], &added).and_then(|hero| hero.rating_key),
+            Some("3".into())
+        );
+        assert!(local_hero(&[], &[]).is_none());
+    }
 
     fn fixture_app() -> (App, std::path::PathBuf) {
         let folder = std::env::temp_dir().join(format!("plexflix-core-{}", Uuid::new_v4()));

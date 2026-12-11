@@ -1,0 +1,10 @@
+{
+  "MediaContainer": {
+    "size": 2,
+    "Metadata": [
+      { "ratingKey": "601", "type": "clip", "subtype": "trailer", "extraType": 1, "title": "Official Trailer", "duration": 150000, "thumb": "/library/metadata/601/thumb/1" },
+      { "ratingKey": "602", "type": "clip", "subtype": "behindTheScenes", "extraType": 5, "title": "Making Of", "duration": 600000 },
+      { "ratingKey": "603", "type": "movie", "title": "Not an extra" }
+    ]
+  }
+}

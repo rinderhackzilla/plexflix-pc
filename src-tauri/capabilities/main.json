@@ -23,6 +23,9 @@
     "allow-details",
     "allow-search",
     "allow-set-watched",
-    "allow-remove-from-continue-watching"
+    "allow-remove-from-continue-watching",
+    "allow-library-hubs",
+    "allow-person",
+    "allow-seerr-endpoint"
   ]
 }

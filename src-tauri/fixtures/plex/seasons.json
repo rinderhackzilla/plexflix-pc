@@ -1,0 +1,11 @@
+{
+  "MediaContainer": {
+    "size": 3,
+    "totalSize": 3,
+    "Metadata": [
+      { "ratingKey": "200", "type": "season", "title": "Specials", "index": 0, "leafCount": 2, "viewedLeafCount": 0 },
+      { "ratingKey": "201", "type": "season", "title": "Season 1", "index": 1, "leafCount": 4, "viewedLeafCount": 4 },
+      { "ratingKey": "202", "type": "season", "title": "Season 2", "index": 2, "leafCount": 4, "viewedLeafCount": 0 }
+    ]
+  }
+}

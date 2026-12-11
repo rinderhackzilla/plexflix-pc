@@ -1,0 +1,29 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "ratingKey": "102",
+        "type": "show",
+        "title": "Fixture Series",
+        "year": 2019,
+        "summary": "A fixture series.",
+        "thumb": "/library/metadata/102/thumb/1700000000",
+        "art": "/library/metadata/102/art/1700000000",
+        "leafCount": 10,
+        "viewedLeafCount": 4,
+        "childCount": 3,
+        "Genre": [{ "tag": "Drama" }],
+        "Writer": [{ "tag": "Fixture Writer" }],
+        "Country": [{ "tag": "Germany" }],
+        "Image": [
+          { "alt": "Fixture Series", "type": "coverPoster", "url": "/library/metadata/102/thumb/1700000000" },
+          { "alt": "Fixture Series", "type": "background", "url": "/library/metadata/102/art/1700000000" },
+          { "alt": "Fixture Series", "type": "clearLogo", "url": "/library/metadata/102/clearLogo/1700000000" }
+        ],
+        "Guid": [{ "id": "imdb://tt0000102" }, { "id": "tmdb://102" }, { "id": "tvdb://102" }],
+        "Role": [{ "id": "5001", "tag": "Fixture Actor", "role": "Lead" }, { "tag": "Uncredited Extra" }]
+      }
+    ]
+  }
+}

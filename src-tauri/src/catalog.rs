@@ -48,6 +48,22 @@ pub(crate) struct Person {
     pub thumb: Option<String>,
 }
 
+/// An image Plex lists for an item; newer servers name the title logo `clearLogo`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct Image {
+    #[serde(default, rename(deserialize = "type", serialize = "kind"))]
+    pub kind: String,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// External identifier such as `tmdb://603`, used later for exact Seerr matching.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct Guid {
+    #[serde(default)]
+    pub id: String,
+}
+
 /// One version of a media item. File paths are deliberately not read.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -145,6 +161,20 @@ pub(crate) struct Item {
     pub cast: Vec<Person>,
     #[serde(default, rename(deserialize = "Media", serialize = "versions"))]
     pub versions: Vec<Version>,
+    #[serde(default, rename(deserialize = "Writer", serialize = "writers"))]
+    pub writers: Vec<Tag>,
+    #[serde(default, rename(deserialize = "Country", serialize = "countries"))]
+    pub countries: Vec<Tag>,
+    #[serde(default, rename(deserialize = "Image", serialize = "images"))]
+    pub images: Vec<Image>,
+    #[serde(default, rename(deserialize = "Guid", serialize = "guids"))]
+    pub guids: Vec<Guid>,
+    /// Kind of an extra, e.g. `trailer`, `behindTheScenes` or `deletedScene`.
+    #[serde(default)]
+    pub subtype: Option<String>,
+    /// Episodes of one season added together, when Recently Added groups them.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub new_episodes: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +200,8 @@ pub(crate) struct Choice {
 pub(crate) struct Hub {
     pub title: String,
     pub kind: String,
+    /// The PMS hub identifier, e.g. `movie.inprogress.1`.
+    pub identifier: String,
     pub items: Vec<Item>,
 }
 
@@ -201,6 +233,8 @@ struct ChoiceList {
 struct RawHub {
     #[serde(default)]
     title: String,
+    #[serde(default)]
+    hub_identifier: String,
     #[serde(default, rename = "type")]
     kind: String,
     #[serde(default, rename = "Metadata")]
@@ -390,7 +424,9 @@ pub(crate) async fn collection_items(
 }
 
 pub(crate) async fn metadata(plex: &Plex, connection: &Connection, key: &str) -> Result<Item> {
-    let url = endpoint(connection, &["library", "metadata", identifier(key)?]);
+    let mut url = endpoint(connection, &["library", "metadata", identifier(key)?]);
+    // Older servers ignore the parameter; newer ones only list external ids with it.
+    url.query_pairs_mut().append_pair("includeGuids", "1");
     let list: ItemList = get(plex, connection, url).await?;
     list.metadata.into_iter().next().ok_or(Error::Status(404))
 }
@@ -461,16 +497,161 @@ pub(crate) async fn search(plex: &Plex, connection: &Connection, query: &str) ->
         .append_pair("query", query)
         .append_pair("limit", "20");
     let list: HubList = get(plex, connection, url).await?;
-    Ok(list
-        .hub
+    Ok(video_hubs(list))
+}
+
+/// Hubs with their video items; hubs left empty are dropped.
+fn video_hubs(list: HubList) -> Vec<Hub> {
+    list.hub
         .into_iter()
         .map(|hub| Hub {
             title: hub.title,
             kind: hub.kind,
+            identifier: hub.hub_identifier,
             items: hub.metadata.into_iter().filter(is_video).collect(),
         })
         .filter(|hub| !hub.items.is_empty())
-        .collect())
+        .collect()
+}
+
+/// A library's own hubs (its home on the PMS). Servers without section hubs
+/// answer 404; that is an empty library home, not an error.
+pub(crate) async fn section_hubs(
+    plex: &Plex,
+    connection: &Connection,
+    section: &str,
+) -> Result<Vec<Hub>> {
+    let mut url = endpoint(connection, &["hubs", "sections", identifier(section)?]);
+    url.query_pairs_mut().append_pair("count", "16");
+    match get::<HubList>(plex, connection, url).await {
+        Ok(list) => Ok(video_hubs(list)),
+        Err(Error::Status(404)) => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Section hubs that Home shows as recommendations. Hubs that repeat Home's
+/// own Continue Watching and Recently Added rows are left out.
+pub(crate) fn recommendation_hub(hub: &Hub) -> bool {
+    let id = hub.identifier.to_ascii_lowercase();
+    !["inprogress", "continue", "ondeck", "recentlyadded"]
+        .iter()
+        .any(|part| id.contains(part))
+}
+
+/// Trailers and other extras of a film or series. Playback follows ADR-007.
+pub(crate) async fn extras(plex: &Plex, connection: &Connection, key: &str) -> Result<Vec<Item>> {
+    let url = endpoint(
+        connection,
+        &["library", "metadata", identifier(key)?, "extras"],
+    );
+    match get::<ItemList>(plex, connection, url).await {
+        Ok(list) => Ok(clips(list)),
+        Err(Error::Status(404)) => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
+fn clips(list: ItemList) -> Vec<Item> {
+    list.metadata
+        .into_iter()
+        .filter(|item| item.kind == "clip")
+        .collect()
+}
+
+/// Titles in one library that list a person in their cast. The `actor` filter
+/// on the section listing is answered by current and older servers alike.
+pub(crate) async fn person_items(
+    plex: &Plex,
+    connection: &Connection,
+    section: &str,
+    person: &str,
+) -> Result<Vec<Item>> {
+    let url = person_url(connection, section, person)?;
+    let list: ItemList = get(plex, connection, url).await?;
+    Ok(list.metadata.into_iter().filter(is_video).collect())
+}
+
+fn person_url(connection: &Connection, section: &str, person: &str) -> Result<Url> {
+    let mut url = endpoint(
+        connection,
+        &["library", "sections", identifier(section)?, "all"],
+    );
+    url.query_pairs_mut()
+        .append_pair("actor", identifier(person)?)
+        .append_pair("sort", "originallyAvailableAt:desc");
+    paginate(&mut url, 0, 200);
+    Ok(url)
+}
+
+/// Recently Added lists every new episode. Episodes of one season collapse
+/// into a season entry that counts them, so a new season is one card.
+pub(crate) fn group_recent(items: Vec<Item>) -> Vec<Item> {
+    let mut grouped: Vec<Item> = Vec::new();
+    let mut seasons: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for item in items {
+        let season = (item.kind == "episode")
+            .then(|| item.parent_rating_key.clone())
+            .flatten();
+        let Some(season) = season else {
+            grouped.push(item);
+            continue;
+        };
+        if let Some(&position) = seasons.get(&season) {
+            let entry = &mut grouped[position];
+            if entry.kind == "episode" {
+                *entry = season_entry(entry);
+            }
+            entry.new_episodes = Some(entry.new_episodes.unwrap_or(1) + 1);
+        } else {
+            seasons.insert(season, grouped.len());
+            grouped.push(item);
+        }
+    }
+    grouped
+}
+
+fn season_entry(episode: &Item) -> Item {
+    Item {
+        rating_key: episode.parent_rating_key.clone(),
+        kind: "season".into(),
+        title: episode.parent_title.clone().unwrap_or_default(),
+        thumb: episode
+            .parent_thumb
+            .clone()
+            .or(episode.grandparent_thumb.clone()),
+        art: episode.art.clone(),
+        index: episode.parent_index,
+        parent_title: episode.grandparent_title.clone(),
+        parent_rating_key: episode.grandparent_rating_key.clone(),
+        parent_thumb: episode.grandparent_thumb.clone(),
+        library_section_id: episode.library_section_id.clone(),
+        added_at: episode.added_at,
+        new_episodes: Some(1),
+        ..Item::default()
+    }
+}
+
+/// The season to continue a series in: the first regular season that still
+/// has unwatched episodes, specials only when nothing else is left.
+pub(crate) fn next_season(seasons: &[Item]) -> Option<&Item> {
+    let unfinished =
+        |season: &&Item| season.leaf_count.unwrap_or(0) > season.viewed_leaf_count.unwrap_or(0);
+    seasons
+        .iter()
+        .filter(|season| season.index != Some(0))
+        .find(unfinished)
+        .or_else(|| seasons.iter().find(unfinished))
+}
+
+/// The episode to continue with: a started one first, then the first unwatched.
+pub(crate) fn next_episode(episodes: &[Item]) -> Option<&Item> {
+    let unwatched = |episode: &&Item| episode.view_count.unwrap_or(0) == 0;
+    episodes
+        .iter()
+        .filter(unwatched)
+        .find(|episode| episode.view_offset.unwrap_or(0) > 0)
+        .or_else(|| episodes.iter().find(unwatched))
 }
 
 /// Marks an item watched or unwatched on the PMS.
@@ -528,8 +709,12 @@ pub(crate) async fn artwork(
         .append_pair("width", &width.clamp(16, 3840).to_string())
         .append_pair("height", &height.clamp(16, 2160).to_string())
         .append_pair("minSize", "1")
-        .append_pair("upscale", "1")
-        .append_pair("url", source);
+        .append_pair("upscale", "1");
+    // Title logos need their transparency; everything else stays JPEG.
+    if source.contains("clearLogo") {
+        url.query_pairs_mut().append_pair("format", "png");
+    }
+    url.query_pairs_mut().append_pair("url", source);
     let response = send(
         plex.pms(Method::GET, connection, url)
             .header(header::ACCEPT, "image/*"),
@@ -658,5 +843,138 @@ mod tests {
         ] {
             assert!(artwork_source(value).is_none(), "{value}");
         }
+    }
+
+    fn fixture<T: serde::de::DeserializeOwned>(json: &str) -> T {
+        serde_json::from_str::<Envelope<T>>(json)
+            .unwrap()
+            .media_container
+    }
+
+    #[test]
+    fn details_carry_logo_external_ids_writers_and_countries() {
+        let list: ItemList = fixture(include_str!("../fixtures/plex/metadata-show.json"));
+        let show = &list.metadata[0];
+        let logo = show
+            .images
+            .iter()
+            .find(|image| image.kind == "clearLogo")
+            .unwrap();
+        assert_eq!(logo.url, "/library/metadata/102/clearLogo/1700000000");
+        assert!(artwork_source(&logo.url).is_some());
+        assert_eq!(show.guids[1].id, "tmdb://102");
+        assert_eq!(show.writers[0].tag, "Fixture Writer");
+        assert_eq!(show.countries[0].tag, "Germany");
+        assert_eq!(show.cast[1].id, None);
+        let json = serde_json::to_value(show).unwrap();
+        assert_eq!(json["images"][2]["kind"], "clearLogo");
+        assert_eq!(json["guids"][1]["id"], "tmdb://102");
+        assert!(json.get("newEpisodes").is_none());
+    }
+
+    #[test]
+    fn next_up_prefers_started_then_first_unwatched_and_skips_specials() {
+        let seasons: ItemList = fixture(include_str!("../fixtures/plex/seasons.json"));
+        assert_eq!(
+            next_season(&seasons.metadata).and_then(|season| season.rating_key.as_deref()),
+            Some("202")
+        );
+        let only_specials: Vec<Item> = seasons
+            .metadata
+            .iter()
+            .filter(|season| season.index != Some(2))
+            .cloned()
+            .collect();
+        assert_eq!(
+            next_season(&only_specials).and_then(|season| season.rating_key.as_deref()),
+            Some("200")
+        );
+        let episodes: ItemList = fixture(include_str!("../fixtures/plex/episodes.json"));
+        assert_eq!(
+            next_episode(&episodes.metadata).and_then(|episode| episode.rating_key.as_deref()),
+            Some("303")
+        );
+        let not_started: Vec<Item> = episodes
+            .metadata
+            .iter()
+            .filter(|episode| episode.view_offset.is_none())
+            .cloned()
+            .collect();
+        assert_eq!(
+            next_episode(&not_started).and_then(|episode| episode.rating_key.as_deref()),
+            Some("302")
+        );
+        let finished: Vec<Item> = episodes.metadata[..1].to_vec();
+        assert!(next_episode(&finished).is_none());
+    }
+
+    #[test]
+    fn recently_added_groups_episodes_of_one_season() {
+        let list: ItemList = fixture(include_str!("../fixtures/plex/recently-added.json"));
+        let grouped = group_recent(list.metadata);
+        let keys: Vec<_> = grouped
+            .iter()
+            .map(|item| (item.kind.as_str(), item.rating_key.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            keys,
+            [("season", "400"), ("movie", "101"), ("episode", "501")]
+        );
+        let season = &grouped[0];
+        assert_eq!(season.new_episodes, Some(3));
+        assert_eq!(season.title, "Season 3");
+        assert_eq!(season.parent_title.as_deref(), Some("Fixture Series"));
+        assert_eq!(season.parent_rating_key.as_deref(), Some("102"));
+        assert_eq!(
+            season.thumb.as_deref(),
+            Some("/library/metadata/400/thumb/1")
+        );
+        assert_eq!(season.index, Some(3));
+        assert_eq!(grouped[2].new_episodes, None);
+        assert_eq!(serde_json::to_value(season).unwrap()["newEpisodes"], 3);
+    }
+
+    #[test]
+    fn section_hubs_keep_ids_and_recommendations_skip_home_rows() {
+        let list: HubList = fixture(include_str!("../fixtures/plex/hubs-section.json"));
+        let hubs = video_hubs(list);
+        let ids: Vec<_> = hubs.iter().map(|hub| hub.identifier.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "movie.inprogress.1",
+                "movie.recentlyadded.1",
+                "movie.toprated.1"
+            ]
+        );
+        let recommended: Vec<_> = hubs
+            .iter()
+            .filter(|hub| recommendation_hub(hub))
+            .map(|hub| hub.title.as_str())
+            .collect();
+        assert_eq!(recommended, ["Top Rated"]);
+    }
+
+    #[test]
+    fn extras_are_clips_with_their_kind() {
+        let list: ItemList = fixture(include_str!("../fixtures/plex/extras.json"));
+        let extras = clips(list);
+        assert_eq!(extras.len(), 2);
+        assert_eq!(extras[0].subtype.as_deref(), Some("trailer"));
+        assert_eq!(extras[1].subtype.as_deref(), Some("behindTheScenes"));
+    }
+
+    #[test]
+    fn person_credits_filter_by_tag_id_only() {
+        let url = person_url(&connection(), "1", "5001").unwrap();
+        assert_eq!(url.path(), "/library/sections/1/all");
+        assert_eq!(
+            url.query(),
+            Some(
+                "actor=5001&sort=originallyAvailableAt%3Adesc&X-Plex-Container-Start=0&X-Plex-Container-Size=200"
+            )
+        );
+        assert!(person_url(&connection(), "1", "5001&type=1").is_err());
+        assert!(person_url(&connection(), "1/../2", "5001").is_err());
     }
 }

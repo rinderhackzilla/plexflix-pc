@@ -1,0 +1,11 @@
+{
+  "MediaContainer": {
+    "size": 4,
+    "Hub": [
+      { "title": "Continue Watching", "type": "movie", "hubIdentifier": "movie.inprogress.1", "Metadata": [{ "ratingKey": "101", "type": "movie", "title": "Fixture Film" }] },
+      { "title": "Recently Added Movies", "type": "movie", "hubIdentifier": "movie.recentlyadded.1", "Metadata": [{ "ratingKey": "101", "type": "movie", "title": "Fixture Film" }] },
+      { "title": "Top Rated", "type": "movie", "hubIdentifier": "movie.toprated.1", "Metadata": [{ "ratingKey": "101", "type": "movie", "title": "Fixture Film" }] },
+      { "title": "Empty", "type": "movie", "hubIdentifier": "movie.empty.1" }
+    ]
+  }
+}

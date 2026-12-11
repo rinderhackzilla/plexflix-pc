@@ -1,0 +1,12 @@
+{
+  "MediaContainer": {
+    "size": 5,
+    "Metadata": [
+      { "ratingKey": "401", "type": "episode", "title": "E1", "index": 1, "parentIndex": 3, "parentRatingKey": "400", "parentTitle": "Season 3", "parentThumb": "/library/metadata/400/thumb/1", "grandparentTitle": "Fixture Series", "grandparentRatingKey": "102", "grandparentThumb": "/library/metadata/102/thumb/1", "addedAt": 1700000300 },
+      { "ratingKey": "101", "type": "movie", "title": "Fixture Film", "addedAt": 1700000200 },
+      { "ratingKey": "402", "type": "episode", "title": "E2", "index": 2, "parentIndex": 3, "parentRatingKey": 400, "parentTitle": "Season 3", "grandparentTitle": "Fixture Series", "grandparentRatingKey": "102", "addedAt": 1700000300 },
+      { "ratingKey": "403", "type": "episode", "title": "E3", "index": 3, "parentIndex": 3, "parentRatingKey": "400", "parentTitle": "Season 3", "grandparentTitle": "Fixture Series", "grandparentRatingKey": "102", "addedAt": 1700000300 },
+      { "ratingKey": "501", "type": "episode", "title": "Single", "index": 5, "parentIndex": 1, "parentRatingKey": "500", "parentTitle": "Season 1", "grandparentTitle": "Other Series", "grandparentRatingKey": "499", "addedAt": 1700000100 }
+    ]
+  }
+}

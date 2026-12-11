@@ -1,0 +1,12 @@
+{
+  "MediaContainer": {
+    "size": 4,
+    "totalSize": 4,
+    "Metadata": [
+      { "ratingKey": "301", "type": "episode", "title": "One", "index": 1, "viewCount": 1, "duration": 2700000 },
+      { "ratingKey": "302", "type": "episode", "title": "Two", "index": 2, "duration": 2700000 },
+      { "ratingKey": "303", "type": "episode", "title": "Three", "index": 3, "viewOffset": 600000, "duration": 2700000 },
+      { "ratingKey": "304", "type": "episode", "title": "Four", "index": 4, "duration": 2700000 }
+    ]
+  }
+}

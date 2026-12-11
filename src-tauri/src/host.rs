@@ -1,7 +1,8 @@
 use crate::{
-    app::{App, Attempt, Details, Filters, Home, Result, Snapshot, failure},
+    app::{App, Attempt, Credits, Details, Filters, Home, Result, Snapshot, failure},
     catalog::{Browse, Hub, Page},
     plex::SignInMethod,
+    seerr,
 };
 use tauri::{
     Manager, State,
@@ -126,6 +127,23 @@ async fn remove_from_continue_watching(app: State<'_, App>, key: String) -> Resu
     app.remove_from_continue_watching(key).await
 }
 
+#[tauri::command]
+async fn library_hubs(app: State<'_, App>, section: String) -> Result<Vec<Hub>> {
+    app.library_hubs(section).await
+}
+
+#[tauri::command]
+async fn person(app: State<'_, App>, id: String) -> Result<Vec<Credits>> {
+    app.person(id).await
+}
+
+/// Checks a Seerr/Jellyseerr address for the settings page. Nothing is
+/// stored, resolved or contacted (ADR-006).
+#[tauri::command]
+fn seerr_endpoint(url: String) -> seerr::Assessment {
+    seerr::assess(&url)
+}
+
 /// Serves artwork to the WebView as `http://art.localhost/{width}x{height}{source}`.
 /// The PMS credential never reaches the WebView.
 fn artwork_response(
@@ -133,8 +151,10 @@ fn artwork_response(
 ) -> Response<Vec<u8>> {
     let builder = Response::builder().header(header::CACHE_CONTROL, "no-store");
     let response = match result {
+        // The WebView reads artwork pixels for the artwork-driven colors.
         Some(Ok(artwork)) => builder
             .status(StatusCode::OK)
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .header(header::CONTENT_TYPE, artwork.content_type.as_str())
             .body(artwork.bytes.clone()),
         Some(Err(error)) if error.code == "invalidRequest" => {
@@ -188,7 +208,10 @@ pub(crate) fn run() {
             details,
             search,
             set_watched,
-            remove_from_continue_watching
+            remove_from_continue_watching,
+            library_hubs,
+            person,
+            seerr_endpoint
         ])
         .run(tauri::generate_context!())
         .expect("run Plexflix");

@@ -21,6 +21,9 @@ fn main() {
             "search",
             "set_watched",
             "remove_from_continue_watching",
+            "library_hubs",
+            "person",
+            "seerr_endpoint",
         ]),
     ))
     .expect("configure Tauri");
