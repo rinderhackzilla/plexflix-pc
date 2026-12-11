@@ -1,0 +1,16 @@
+[
+  {
+    "name": "First PMS",
+    "clientIdentifier": "one",
+    "provides": "server",
+    "accessToken": "fixture-one",
+    "connections": [
+      { "uri": "https://relay.example.test", "relay": true },
+      { "uri": "http://192.168.10.2:32400", "local": true },
+      { "uri": "https://local.plex.direct:32400", "local": true }
+    ]
+  },
+  { "name": "Second PMS", "clientIdentifier": "two", "provides": "server", "accessToken": "fixture-two" },
+  { "name": "No permissions", "clientIdentifier": "three", "provides": "server" },
+  { "name": "Player only", "clientIdentifier": "four", "provides": "player", "accessToken": "fixture-four" }
+]

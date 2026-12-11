@@ -1,0 +1,17 @@
+{
+  "identifier": "main",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-snapshot",
+    "allow-begin-sign-in",
+    "allow-poll-sign-in",
+    "allow-cancel-sign-in",
+    "allow-switch-profile",
+    "allow-select-server",
+    "allow-refresh-session",
+    "allow-sign-out",
+    "allow-sign-out-profile"
+  ]
+}

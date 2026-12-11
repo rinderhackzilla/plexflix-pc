@@ -1,0 +1,26 @@
+[package]
+name = "plexflix"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync", "net", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+rusqlite = { version = "0.38", features = ["bundled"] }
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }
+zeroize = "1"
+uuid = { version = "1", features = ["v4"] }
+ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+base64 = "0.22"
+opener = "0.8"

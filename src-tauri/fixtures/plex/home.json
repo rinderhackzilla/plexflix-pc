@@ -1,0 +1,9 @@
+{
+  "id": 123,
+  "name": "Test Home",
+  "users": [
+    { "uuid": "fixture-owner", "title": "Owner", "username": "owner-user", "protected": true, "admin": true },
+    { "uuid": "fixture-guest", "title": null, "username": "Guest", "protected": false, "restricted": true },
+    { "uuid": "", "title": "Unusable" }
+  ]
+}
