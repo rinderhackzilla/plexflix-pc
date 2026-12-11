@@ -1,8 +1,12 @@
 use crate::{
-    app::{App, Attempt, Result, Snapshot},
+    app::{App, Attempt, Details, Filters, Home, Result, Snapshot, failure},
+    catalog::{Browse, Hub, Page},
     plex::SignInMethod,
 };
-use tauri::{Manager, State};
+use tauri::{
+    Manager, State,
+    http::{Response, StatusCode, header},
+};
 
 #[tauri::command]
 async fn snapshot(app: State<'_, App>) -> Result<Snapshot> {
@@ -16,7 +20,7 @@ async fn begin_sign_in(app: State<'_, App>, method: SignInMethod) -> Result<Atte
         && opener::open_browser(url).is_err()
     {
         app.cancel_sign_in(attempt.id).await?;
-        return Err("Could not open the Plex authorization page.".into());
+        return Err(failure("browserUnavailable"));
     }
     Ok(attempt)
 }
@@ -61,12 +65,108 @@ async fn sign_out(app: State<'_, App>) -> Result<Snapshot> {
     app.sign_out().await
 }
 
+#[tauri::command]
+async fn revalidate(app: State<'_, App>) -> Result<Snapshot> {
+    app.revalidate().await
+}
+
+#[tauri::command]
+async fn home(app: State<'_, App>) -> Result<Home> {
+    app.home().await
+}
+
+#[tauri::command]
+async fn library_items(
+    app: State<'_, App>,
+    section: String,
+    browse: Browse,
+    start: u64,
+    size: u64,
+) -> Result<Page> {
+    app.library_items(section, browse, start, size).await
+}
+
+#[tauri::command]
+async fn library_collections(
+    app: State<'_, App>,
+    section: String,
+    start: u64,
+    size: u64,
+) -> Result<Page> {
+    app.library_collections(section, start, size).await
+}
+
+#[tauri::command]
+async fn library_filters(app: State<'_, App>, section: String, browse: Browse) -> Result<Filters> {
+    app.library_filters(section, browse).await
+}
+
+#[tauri::command]
+async fn collection_items(app: State<'_, App>, key: String, start: u64, size: u64) -> Result<Page> {
+    app.collection_items(key, start, size).await
+}
+
+#[tauri::command]
+async fn details(app: State<'_, App>, key: String) -> Result<Details> {
+    app.details(key).await
+}
+
+#[tauri::command]
+async fn search(app: State<'_, App>, query: String) -> Result<Vec<Hub>> {
+    app.search(query).await
+}
+
+#[tauri::command]
+async fn set_watched(app: State<'_, App>, key: String, watched: bool) -> Result<()> {
+    app.set_watched(key, watched).await
+}
+
+#[tauri::command]
+async fn remove_from_continue_watching(app: State<'_, App>, key: String) -> Result<()> {
+    app.remove_from_continue_watching(key).await
+}
+
+/// Serves artwork to the WebView as `http://art.localhost/{width}x{height}{source}`.
+/// The PMS credential never reaches the WebView.
+fn artwork_response(
+    result: Option<Result<std::sync::Arc<crate::catalog::Artwork>>>,
+) -> Response<Vec<u8>> {
+    let builder = Response::builder().header(header::CACHE_CONTROL, "no-store");
+    let response = match result {
+        Some(Ok(artwork)) => builder
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, artwork.content_type.as_str())
+            .body(artwork.bytes.clone()),
+        Some(Err(error)) if error.code == "invalidRequest" => {
+            builder.status(StatusCode::BAD_REQUEST).body(Vec::new())
+        }
+        Some(Err(_)) => builder.status(StatusCode::NOT_FOUND).body(Vec::new()),
+        None => builder
+            .status(StatusCode::METHOD_NOT_ALLOWED)
+            .body(Vec::new()),
+    };
+    response.unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
 pub(crate) fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let folder = app.path().app_local_data_dir()?;
             app.manage(App::open(&folder)?);
             Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("art", |context, request, responder| {
+            let handle = context.app_handle().clone();
+            let get = request.method() == tauri::http::Method::GET;
+            let path = request.uri().path().to_owned();
+            tauri::async_runtime::spawn(async move {
+                let result = if get {
+                    Some(handle.state::<App>().artwork(&path).await)
+                } else {
+                    None
+                };
+                responder.respond(artwork_response(result));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             snapshot,
@@ -78,7 +178,17 @@ pub(crate) fn run() {
             switch_profile,
             select_server,
             sign_out_profile,
-            sign_out
+            sign_out,
+            revalidate,
+            home,
+            library_items,
+            library_collections,
+            library_filters,
+            collection_items,
+            details,
+            search,
+            set_watched,
+            remove_from_continue_watching
         ])
         .run(tauri::generate_context!())
         .expect("run Plexflix");

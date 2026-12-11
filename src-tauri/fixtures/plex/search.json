@@ -1,0 +1,10 @@
+{
+  "MediaContainer": {
+    "Hub": [
+      { "title": "Movies", "type": "movie", "hubIdentifier": "movie", "Metadata": [{ "ratingKey": "101", "type": "movie", "title": "Fixture Film" }] },
+      { "title": "Shows", "type": "show", "hubIdentifier": "show", "Metadata": [{ "ratingKey": "102", "type": "show", "title": "Fixture Series" }] },
+      { "title": "Tracks", "type": "track", "hubIdentifier": "track", "Metadata": [{ "ratingKey": "103", "type": "track", "title": "Fixture Song" }] },
+      { "title": "Albums", "type": "album", "hubIdentifier": "album" }
+    ]
+  }
+}

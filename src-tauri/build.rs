@@ -11,6 +11,16 @@ fn main() {
             "resume_session",
             "sign_out",
             "sign_out_profile",
+            "revalidate",
+            "home",
+            "library_items",
+            "library_collections",
+            "library_filters",
+            "collection_items",
+            "details",
+            "search",
+            "set_watched",
+            "remove_from_continue_watching",
         ]),
     ))
     .expect("configure Tauri");

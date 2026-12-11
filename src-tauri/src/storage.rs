@@ -13,7 +13,7 @@ use windows_sys::Win32::{
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) struct Store(Mutex<Connection>);
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 impl Store {
     pub(crate) fn open(path: &Path) -> Result<Self> {

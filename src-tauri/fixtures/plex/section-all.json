@@ -1,0 +1,46 @@
+{
+  "MediaContainer": {
+    "size": 3,
+    "totalSize": 3,
+    "offset": 0,
+    "Metadata": [
+      {
+        "ratingKey": "101",
+        "key": "/library/metadata/101",
+        "type": "movie",
+        "title": "Fixture Film",
+        "year": 2021,
+        "thumb": "/library/metadata/101/thumb/1700000000",
+        "art": "/library/metadata/101/art/1700000000",
+        "summary": "A fixture.",
+        "contentRating": "FSK 12",
+        "rating": 7.4,
+        "duration": 7260000,
+        "viewOffset": 1200000,
+        "addedAt": 1700000000,
+        "Genre": [{ "tag": "Drama" }],
+        "Director": [{ "tag": "Fixture Director" }],
+        "Role": [{ "id": 5001, "tag": "Fixture Actor", "role": "Lead", "thumb": "https://metadata-static.plex.tv/people/5001.jpg" }],
+        "Media": [
+          { "id": 9001, "videoResolution": "4k", "videoCodec": "hevc", "audioCodec": "truehd", "audioChannels": 8, "container": "mkv", "bitrate": 58000,
+            "Part": [{ "id": 1, "file": "D:\\\\Media\\\\Fixture Film.mkv", "size": 40000000000 }] },
+          { "id": 9002, "videoResolution": 1080, "videoCodec": "h264", "audioCodec": "ac3", "audioChannels": 6, "container": "mp4" }
+        ]
+      },
+      {
+        "ratingKey": 102,
+        "type": "show",
+        "title": "Fixture Series",
+        "librarySectionID": 1,
+        "leafCount": 10,
+        "viewedLeafCount": 4,
+        "childCount": 2
+      },
+      {
+        "ratingKey": "103",
+        "type": "track",
+        "title": "Fixture Song"
+      }
+    ]
+  }
+}

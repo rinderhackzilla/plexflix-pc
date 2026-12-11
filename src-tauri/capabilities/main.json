@@ -13,6 +13,16 @@
     "allow-refresh-session",
     "allow-resume-session",
     "allow-sign-out",
-    "allow-sign-out-profile"
+    "allow-sign-out-profile",
+    "allow-revalidate",
+    "allow-home",
+    "allow-library-items",
+    "allow-library-collections",
+    "allow-library-filters",
+    "allow-collection-items",
+    "allow-details",
+    "allow-search",
+    "allow-set-watched",
+    "allow-remove-from-continue-watching"
   ]
 }

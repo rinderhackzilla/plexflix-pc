@@ -40,7 +40,7 @@ impl Error {
     }
 }
 
-type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -126,11 +126,29 @@ struct Candidate {
     relay: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct Server {
     pub id: String,
     pub name: String,
     token: Zeroizing<String>,
     urls: Vec<Url>,
+}
+
+/// A verified route to one PMS: the server credential and the candidate URL
+/// that last passed the identity check.
+#[derive(Clone)]
+pub(crate) struct Connection {
+    pub server: Server,
+    pub root: Url,
+}
+
+impl Server {
+    /// Takes over a renewed access credential for the same server.
+    pub(crate) fn with_credential_of(mut self, fresh: &Server) -> Self {
+        self.token = fresh.token.clone();
+        self.urls = fresh.urls.clone();
+        self
+    }
 }
 
 #[derive(Deserialize)]
@@ -184,7 +202,7 @@ impl Plex {
         })
     }
 
-    fn request(&self, method: Method, url: impl reqwest::IntoUrl) -> RequestBuilder {
+    pub(crate) fn request(&self, method: Method, url: impl reqwest::IntoUrl) -> RequestBuilder {
         self.http
             .request(method, url)
             .header("Accept", "application/json")
@@ -302,13 +320,19 @@ impl Plex {
             .collect())
     }
 
-    pub(crate) async fn libraries(&self, server: &Server) -> Result<Vec<Library>> {
+    /// Finds a verified route to the server and reads its libraries.
+    pub(crate) async fn connect(&self, server: &Server) -> Result<(Connection, Vec<Library>)> {
         tokio::time::timeout(Duration::from_secs(25), self.probe_candidates(server))
             .await
             .unwrap_or(Err(Error::Unreachable))
     }
 
-    async fn probe_candidates(&self, server: &Server) -> Result<Vec<Library>> {
+    #[cfg(test)]
+    pub(crate) async fn libraries(&self, server: &Server) -> Result<Vec<Library>> {
+        self.connect(server).await.map(|(_, libraries)| libraries)
+    }
+
+    async fn probe_candidates(&self, server: &Server) -> Result<(Connection, Vec<Library>)> {
         let mut error = Error::Unreachable;
         // Probe small batches in preference order so multiple unreachable LAN routes
         // cannot prevent a later eligible connection from being tried.
@@ -316,15 +340,24 @@ impl Plex {
             let probes = batch.iter().map(|root| self.probe_candidate(root, server));
             for result in futures_util::future::join_all(probes).await {
                 match result {
-                    Ok(libraries) => return Ok(libraries),
-                    Err(reason) => error = reason,
+                    Ok(found) => return Ok(found),
+                    // Keep an authorization answer: it explains more than a timeout elsewhere.
+                    Err(reason) => {
+                        if !matches!(error, Error::Unauthorized | Error::Forbidden) {
+                            error = reason;
+                        }
+                    }
                 }
             }
         }
         Err(error)
     }
 
-    async fn probe_candidate(&self, root: &Url, server: &Server) -> Result<Vec<Library>> {
+    async fn probe_candidate(
+        &self,
+        root: &Url,
+        server: &Server,
+    ) -> Result<(Connection, Vec<Library>)> {
         let identity: Container<PmsIdentity> = self.pms_get(root.clone(), server).await?;
         if identity.media_container.machine_identifier != server.id {
             return Err(Error::InvalidResponse);
@@ -333,7 +366,19 @@ impl Plex {
             .join("/library/sections")
             .map_err(|_| Error::InvalidResponse)?;
         let list: Container<LibraryList> = self.pms_get(url, server).await?;
-        Ok(list.media_container.directory)
+        Ok((
+            Connection {
+                server: server.clone(),
+                root: root.clone(),
+            },
+            list.media_container.directory,
+        ))
+    }
+
+    /// Sends one request to the verified PMS route with the server credential.
+    pub(crate) fn pms(&self, method: Method, connection: &Connection, url: Url) -> RequestBuilder {
+        self.request(method, url)
+            .header("X-Plex-Token", connection.server.token.as_str())
     }
 
     async fn pms_get<T: DeserializeOwned>(&self, url: Url, server: &Server) -> Result<T> {
@@ -432,6 +477,23 @@ fn server_from_resource(resource: Resource) -> Option<Server> {
     })
 }
 
+#[cfg(test)]
+pub(crate) fn fixture_servers() -> Vec<Server> {
+    let resources: Vec<Resource> =
+        serde_json::from_str(include_str!("../fixtures/plex/resources.json")).expect("fixture");
+    resources
+        .into_iter()
+        .filter_map(server_from_resource)
+        .collect()
+}
+
+#[cfg(test)]
+impl Server {
+    pub(crate) fn urls_for_tests(&self) -> &[Url] {
+        &self.urls
+    }
+}
+
 fn profiles_from_response(list: ProfileList) -> Vec<Profile> {
     list.users
         .into_iter()
@@ -448,18 +510,43 @@ fn profiles_from_response(list: ProfileList) -> Vec<Profile> {
         .collect()
 }
 
-async fn send(request: RequestBuilder) -> Result<Response> {
+pub(crate) async fn send(request: RequestBuilder) -> Result<Response> {
     request.send().await.map_err(|_| Error::Unreachable)
 }
 
-async fn decode<T: DeserializeOwned>(response: Response) -> Result<T> {
+/// Maps a response status without reading a body, for requests that return none.
+pub(crate) fn check(response: &Response) -> Result<()> {
     match response.status() {
-        status if status.is_success() => response.json().await.map_err(|_| Error::InvalidResponse),
+        status if status.is_success() => Ok(()),
         StatusCode::UNAUTHORIZED => Err(Error::Unauthorized),
         StatusCode::FORBIDDEN => Err(Error::Forbidden),
         StatusCode::TOO_MANY_REQUESTS => Err(Error::RateLimited),
         status => Err(Error::Status(status.as_u16())),
     }
+}
+
+/// Reads the `exp` claim of a Plex JWT without verifying it. Plex verifies the
+/// credential; the client only uses the claim to renew before it lapses.
+pub(crate) fn credential_expiry(token: &str) -> Option<u64> {
+    let mut parts = token.split('.');
+    let (_, payload, _) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    claims.get("exp")?.as_u64()
+}
+
+pub(crate) fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default()
+}
+
+pub(crate) async fn decode<T: DeserializeOwned>(response: Response) -> Result<T> {
+    check(&response)?;
+    response.json().await.map_err(|_| Error::InvalidResponse)
 }
 
 #[cfg(test)]
@@ -540,6 +627,20 @@ mod tests {
         assert_eq!(grant.auth_token.as_deref(), Some("renewed"));
         let grant: TokenGrant = serde_json::from_str(r#"{"authToken":"renewed"}"#).unwrap();
         assert_eq!(grant.auth_token.as_deref(), Some("renewed"));
+    }
+
+    #[test]
+    fn credential_expiry_reads_only_well_formed_jwt_claims() {
+        let claims = URL_SAFE_NO_PAD.encode(r#"{"exp":1800000000,"aud":"plex.tv"}"#);
+        assert_eq!(
+            credential_expiry(&format!("e30.{claims}.c2ln")),
+            Some(1_800_000_000)
+        );
+        assert_eq!(credential_expiry("legacy-plex-token"), None);
+        assert_eq!(credential_expiry(&format!("e30.{claims}")), None);
+        assert_eq!(credential_expiry("e30.not-base64!.c2ln"), None);
+        let no_exp = URL_SAFE_NO_PAD.encode(r#"{"aud":"plex.tv"}"#);
+        assert_eq!(credential_expiry(&format!("e30.{no_exp}.c2ln")), None);
     }
 
     #[test]
