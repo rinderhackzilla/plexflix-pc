@@ -5,7 +5,7 @@ The [source audit](android-reference.md) identifies the two 0.9.1 snapshots and 
 | ID | Android behavior and evidence | Planned Windows equivalent and acceptance | Stage |
 | --- | --- | --- | --- |
 | PF-01 | Welcome, Plex PIN/QR and countdown, server choice, profile gate, optional Requests setup, done and reconnect (`OnboardingScreens`, `PlexConnectScreen`). | Retain QR and visible short-code sign-in on another device. Offer manual code entry via Plex’s official link page in the system browser. Verify completion, method switching, cancel, expiry, retry, interrupted onboarding and skipping Requests. | 1 |
-| PF-02 | Discovered server choice, verified secure connections, connection test and refresh (`PlexApiClient`, `PlexConnectionSelector`). | Retain multiple configured PMS instances, each with its own libraries and connection state. Test switching and restoration, local/remote/relay reachability, unavailable servers, shared libraries and colliding server-local IDs. | 1 |
+| PF-02 | Discovered server choice, verified secure connections, connection test and refresh (`PlexApiClient`, `PlexConnectionSelector`). | Connect to the owner's single PMS with its libraries and connection state. Test restoration, local/remote/relay reachability and an unavailable server. Multi-PMS switching is not applicable (ADR-008). | 1 |
 | PF-03 | Plex Home avatars, protected profiles, PIN, remembered profile, profile sign-out and full disconnect (`PlexHomeUserScreens`, `PlexAuthRepositoryImpl`). | Profile menu and selection dialog, preserve safe auto-login and disallow elevation on retry. Verify wrong PIN, loss of access and isolation of old requests, artwork, watch state and tokens. | 1 |
 | PF-04 | Cinematic wordmark/loading, Velvet Gallery, Chromatic Environment, frosted navigation, five palettes, DE/EN (`core:designsystem`, `ThemePreset`, `AppLanguage`). | Reuse approved Plexflix identity and terminology. Desktop sidebar routes Home, libraries, Discover, Search and Settings. Preserve responsive motion and artwork-driven color with accessibility/reduced-motion support; verify both languages after an in-session switch. | 2, 5 |
 | PF-05 | Sidebar, modal/back chains, remembered row/card and scroll, Home recovery; exit confirmation (`AppRoutes`, `ConnectedAppShell`, navigation/focus policies). | Map TV back, directional focus and long-press behaviors to keyboard navigation, pointer, context menu and Windows window controls. Restore focus/scroll to the originating item or an accessible fallback. Review exit confirmation and app background behavior. | 2, 5 |
@@ -24,13 +24,24 @@ The [source audit](android-reference.md) identifies the two 0.9.1 snapshots and 
 | PF-18 | Hierarchical settings for Player, Audio, Connections, Theme and About; library pins and reconnect; debug diagnostics (`SettingsScreen`, `SettingsHierarchy`, `SettingsRepository`). | Desktop settings preserve appearance, DE/EN, preferred audio language, original/bandwidth quality presets, autoplay/countdown, subtitle size, auto-skip and per-profile connection choices. Preserve sanitized troubleshooting and review diagnostics visibility. | 1–5 |
 | PF-19 | Trending source selection/fallback and supplemental Plex online metadata, Seerr, Trakt and TMDB artwork (`ExternalTrendingRepositoryImpl`, `HomeHeroUseCase`). | Validate equivalent provider capabilities, keep fallback and personal/media status boundaries. Determine whether configured Trakt is used in the active deployment before choosing its setup surface. | 4 |
 
+## Proposed personal-relevance classification
+
+**Status: proposal, not yet approved by the owner.** The classification sets priority only. It removes and defers nothing; every row keeps its acceptance criteria and stage until the owner decides otherwise.
+
+| Class | Meaning | Proposed rows |
+| --- | --- | --- |
+| Core | Used every day; must be reliable before the owner switches to Plexflix for Windows. | PF-01, PF-02, PF-03 (Primary Profile and remembered profile), PF-04, PF-05, PF-06, PF-07, PF-08, PF-11 (Plex part), PF-15, PF-16, PF-17 |
+| Important | Used regularly; keep at parity, may follow the core rows within the same stage. | PF-09, PF-10, PF-18 |
+| Depends on owner's setup | Needed only if the owner uses the service. Owner to confirm use of Seerr and Trakt. | PF-11 (Requests part), PF-12, PF-13, PF-14, PF-19 |
+| On demand | Kept in the baseline, accepted live once a matching profile exists. | PF-03 protected and managed Home profiles |
+
 ## Product decisions incorporated in the proposal
 
 | Area | Windows scope |
 | --- | --- |
 | Plex sign-in | Retain QR and short-code authorization. Open Plex’s link page for manual entry in the system browser. |
 | Seerr LAN HTTP | Require explicit private endpoint configuration, a security warning and confirmation. Preserve HTTPS validation and reject downgrade. |
-| Multiple servers | First release provides separate libraries, Home and Plex search per selected PMS. The server-scoped architecture supports future aggregation and global search. |
+| Servers | One PMS. Multi-PMS development and acceptance are not applicable for this private installation (ADR-008). Existing server-scoped identifiers stay. |
 | Playback | Keep libmpv a candidate. Finalize the playback architecture after reviewing Windows spike results for Direct Play, hardware decoding, subtitles, audio passthrough and format compatibility. |
 
 ## Unresolved product scope decisions

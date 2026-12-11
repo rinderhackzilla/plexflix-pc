@@ -1,6 +1,6 @@
 # Proposed architecture decisions
 
-ADRs 001–003 and 005–006 are accepted as clarified in the architecture approval. ADR-004 records the approved evaluation gate. Selection and production integration of a playback engine remain subject to separate approval.
+ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. ADR-004 records the approved evaluation gate. Selection and production integration of a playback engine remain subject to separate approval.
 
 ## ADR-001 · Windows host and layer boundaries
 
@@ -22,7 +22,7 @@ ADRs 001–003 and 005–006 are accepted as clarified in the architecture appro
 
 **Context.** Multiple servers can reuse library and item identifiers. Profile changes affect access. Partial downloads can make request eligibility ambiguous.
 
-**Decision.** Scope identities to PMS and views and credentials to account and profile. Retain multiple configured connections from the first release with separate server libraries and an explicit active selector. Scope first-release Plex search to the selected server. Treat SQLite as local settings and a derived cache. Trust complete, current catalog evidence for absence and use PMS for watch mutations.
+**Decision.** Scope identities to PMS and views and credentials to account and profile. Scope Plex search to the connected server. *Revised by ADR-008:* one PMS is the supported configuration; the server-scoped identifiers stay, multi-server switching is not developed further or accepted. Treat SQLite as local settings and a derived cache. Trust complete, current catalog evidence for absence and use PMS for watch mutations.
 
 **Consequence.** Cache keys, task cancellation, reads and writes carry context. Keep explicit server identities in catalog interfaces so future aggregation and global search can compose per-server results.
 
@@ -63,3 +63,14 @@ Rust’s playback coordinator owns the profile/server-scoped session and playbac
 Use WASAPI decoded PCM by default with actual device and channel telemetry. Allow passthrough after codec and receiver validation. Require clear fallback to PCM for unsupported sinks and preserve user-visible device and track selection. Resolve per-format gaps with parity review before shipping.
 
 **Consequence.** Production engine integration, licensing sign-off and installer packaging remain gated. Complete receiver-confirmed bitstream tests, PGS and styled subtitles, HDR/display checks, WebView composition and Plex Direct Stream/transcode acceptance. Any parity change needs explicit approval. [Windows libmpv release](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) · [mpv audio options](https://mpv.io/manual/stable/)
+
+## ADR-008 · Private single-user, single-server scope
+
+**Status.** Accepted by the owner in the project handover on 2026-12-11.
+
+**Context.** Plexflix for Windows is used privately by its owner on one Windows 11 x64 PC with one Plex account, one PMS and five libraries. Requirements written for several servers and users add work and acceptance cases with no value for that use.
+
+**Decision.** Support one PMS. Do not develop or accept multi-PMS switching, aggregation or global search, and do not add multi-user or enterprise infrastructure or speculative abstractions. Keep the implemented server-scoped identifiers, server list and per-profile server preference as they are, since removing them is not requested. The Primary Profile must work reliably. Support further Plex Home profiles, including protected and managed profiles, to the extent the owner needs them. Security and reliable credential handling remain mandatory. The 19 Android parity areas remain the baseline and are to be classified by personal relevance; no feature is removed or deferred without the owner's explicit approval.
+
+**Consequence.** The two-PMS acceptance case is not applicable. Requirements, roadmap, architecture and parity text refer to one PMS. Any further scope change, including the parity classification, needs the owner's approval before it is recorded as decided.
+
