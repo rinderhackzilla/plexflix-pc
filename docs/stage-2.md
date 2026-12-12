@@ -5,7 +5,7 @@
 ## Delivered so far
 
 - **Shell.** Frosted sidebar with icons: Home, Discover, Search, the server's libraries, Settings and the active profile; an icon rail below 1080 px and a top bar below 760 px. The single server opens by itself when a profile has exactly one. The opening screen shows the wordmark.
-- **Chromatic environment.** The background light follows the artwork of the hero or the open details page (average of its saturated pixels, darkened until light text keeps 7:1 contrast) and falls back to the Plexflix color elsewhere. The artwork protocol allows the WebView to read the pixels; no credential is involved.
+- **Chromatic environment.** The Android Chromatic Environment (see [android-analysis.md](android-analysis.md#15-chromatic-environment-environment-domainartwork)): a room in Environment Base, Accent and Velvet extracted from the artwork in OKLCH, fixed route rooms for Discover, Search, libraries and collections, the artwork stage with text scrim and fade, and 500 ms transitions. The artwork protocol allows the WebView to read the pixels; no credential is involved.
 - **Home.** Hero (first started title with a backdrop, else the newest one; trending sources follow in Stage 4), Continue Watching with progress and remaining time (PMS hub, falling back to On Deck), Recently Added with the episodes of one season grouped into the season and a count of new episodes, and up to eight recommendation hubs from the movie and series libraries' own PMS hubs. Each section loads and fails on its own; failing hubs are left out.
 - **Libraries.** Library overview from the PMS section hubs, the All grid with paging, sort, genre, unwatched and alphabet jumps, and Collections with collection pages. The tab, sort and filters are remembered per library. Repeated items are dropped while paging. Cards outside the viewport are skipped by layout and paint (`content-visibility`). Music and photo libraries are listed but not mixed into film and series browsing (PF-07).
 - **Details.** Backdrop, clear logo with text fallback, metadata, quality and audio badges, expandable synopsis, facts (genres, director, writer, studio, country, release date, rating), seasons, episode list with progress and the next-up episode highlighted, next-up button, cast linking to person pages, extras (listed; playing them needs ADR-007), versions and similar titles.
@@ -24,7 +24,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 
 | Row | Stage 2 state |
 | --- | --- |
-| PF-04 | German and English, wordmark, frosted navigation and artwork colors done. The five palettes followed on 2026-12-12 from the Android source ([analysis](android-analysis.md)). |
+| PF-04 | German and English, wordmark, frosted navigation and artwork colors done. The five palettes and the Chromatic Environment followed on 2026-12-12 from the Android source ([analysis](android-analysis.md)); the visual check on the owner's PC is open. |
 | PF-05 | Sidebar, back, scroll and focus restoration, directional keys, context menu done. Exit confirmation open (see the [scope register](parity.md#unresolved-product-scope-decisions)). |
 | PF-06 | Hero with local fallback, Continue Watching, Recently Added and PMS recommendation hubs done. Trending hero, Android ranking and Discover rows need Stage 4 sources. |
 | PF-07 | Library overview, grids, paging, sort, genre, unwatched, alphabet, collections done. Library pins (migration 004) and hero trailer (playback) open. |

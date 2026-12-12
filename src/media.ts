@@ -70,31 +70,6 @@ export function tmdbId(item: Pick<Item, "guids">): string | null {
 
 export type Rgb = [number, number, number];
 
-/**
- * The ambient color of an artwork (Chromatic Environment): the average of its
- * more saturated pixels, darkened so light text keeps at least 7:1 contrast.
- * `pixels` is RGBA data as a canvas returns it.
- */
-export function ambientColor(pixels: ArrayLike<number>): Rgb | null {
-  let red = 0, green = 0, blue = 0, weight = 0;
-  for (let index = 0; index + 3 < pixels.length; index += 4) {
-    const [r, g, b, a] = [pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]];
-    if (a < 128) continue;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    const saturation = max === 0 ? 0 : (max - min) / max;
-    // Saturated mid-tones carry the mood; near-black and near-white pixels count little.
-    const w = 0.05 + saturation * (max > 24 && min < 235 ? 1 : 0.1);
-    red += r * w; green += g * w; blue += b * w; weight += w;
-  }
-  if (weight === 0) return null;
-  let color: Rgb = [red / weight, green / weight, blue / weight];
-  const white: Rgb = [247, 243, 245];
-  for (let step = 0; step < 40 && contrastRatio(white, color) < 7; step++) {
-    color = color.map((channel) => channel * 0.9) as Rgb;
-  }
-  return color.map((channel) => Math.round(channel)) as Rgb;
-}
-
 function luminance([r, g, b]: Rgb): number {
   const linear = (channel: number) => {
     const value = channel / 255;

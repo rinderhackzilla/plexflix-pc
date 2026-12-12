@@ -2,7 +2,7 @@
 // test runner with type stripping; no extra dependencies).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ambientColor, contrastRatio, exactMatch, gridStep, qualityBadges, requestBadge, requestableSeasons, resolutionLabel, searchOrder, titleLogo, tmdbId, toggleSeason, unique, versionLabels } from "../src/media.ts";
+import { contrastRatio, exactMatch, gridStep, qualityBadges, requestBadge, requestableSeasons, resolutionLabel, searchOrder, titleLogo, tmdbId, toggleSeason, unique, versionLabels } from "../src/media.ts";
 import type { RequestSeason, Version } from "../src/api.ts";
 
 const version = (overrides: Partial<Version>): Version => ({
@@ -37,15 +37,6 @@ test("title logos and TMDB ids come from the item's own lists", () => {
   assert.equal(titleLogo({ images: [] }), null);
   assert.equal(tmdbId({ guids: [{ id: "imdb://tt1" }, { id: "tmdb://603" }] }), "603");
   assert.equal(tmdbId({ guids: [{ id: "tmdb://" }] }), null);
-});
-
-test("ambient colors keep light text readable", () => {
-  const white: [number, number, number] = [247, 243, 245];
-  const bright = new Uint8ClampedArray([240, 200, 40, 255, 250, 210, 60, 255]);
-  const color = ambientColor(bright);
-  assert.ok(color);
-  assert.ok(contrastRatio(white, color) >= 7);
-  assert.equal(ambientColor(new Uint8ClampedArray([10, 10, 10, 0])), null);
 });
 
 test("grid steps stay inside the grid", () => {

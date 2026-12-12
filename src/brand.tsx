@@ -1,11 +1,17 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "./i18n";
 import wordmark from "./assets/brand/plexflix-wordmark.png";
+import mark from "./assets/brand/plexflix-mark.png";
 
 /** The Plexflix wordmark (Android `logo_plexflix_wordmark.png`, 640 × 159). */
 export function Wordmark({ className = "", label = true }: { className?: string; label?: boolean }) {
   return <img className={`wordmark-logo ${className}`} src={wordmark} width={640} height={159}
     alt={label ? "Plexflix" : ""} aria-hidden={label ? undefined : true} draggable={false} />;
+}
+
+/** The Plexflix mark (Android `PlexflixMark`, `logo_plexflix_mark.png`, 139 × 256). */
+export function Mark({ className = "" }: { className?: string }) {
+  return <img className={`mark-logo ${className}`} src={mark} width={139} height={256} alt="" aria-hidden="true" draggable={false} />;
 }
 
 /** After this long the loading screen offers a restart (Android `PlexflixLoadingBackground.SLOW_AFTER_MS`). */

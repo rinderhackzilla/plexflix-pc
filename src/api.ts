@@ -158,6 +158,11 @@ export function artwork(source: string | null | undefined, width: number, height
   return convertFileSrc(`${width * scale}x${height * scale}${source}`, "art");
 }
 
+/** Artwork at exactly this size, independent of the screen scale (the Chromatic Environment samples it). */
+export function artworkExact(source: string, width: number, height: number): string {
+  return convertFileSrc(`${width}x${height}${source}`, "art");
+}
+
 export const playable = (item: Item) => item.type === "movie" || item.type === "episode";
 export const watched = (item: Item) =>
   item.leafCount ? (item.viewedLeafCount ?? 0) >= item.leafCount : (item.viewCount ?? 0) > 0;

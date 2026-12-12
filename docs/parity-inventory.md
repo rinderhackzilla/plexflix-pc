@@ -59,7 +59,7 @@
 | Playback, tracks, subtitles, timeline, skip and autoplay | PF-15–PF-17 | Blocked | ADR-007. |
 | German and English | PF-04 | Complete | Live check S7. |
 | Five palettes | PF-04 | Complete *(source)* | Default, Sapphire Night, Amethyst Dusk, Orchid Noir and Deep Petrol with the Android ids and values, chosen in Settings > Theme and kept for the Windows user. Live check: switch every preset and restart. |
-| Animated artwork palettes (Chromatic Environment) | PF-04 | Partial | The shell still takes an average colour from the current artwork. The Android algorithm (OKLCH extraction, route rooms, stage mask, 500 ms transitions) is read *(source)* and is the next package. |
+| Animated artwork palettes (Chromatic Environment) | PF-04 | Partial | Built after the Android source *(source)*: the extractor gives the Android reference results for all seven test images, with route rooms, stage mask and scrim, three-keyframe room transitions in 500 ms, per-page ownership and the fallback chain. Not yet seen in the Windows app; the visual check on the owner's PC is open. Search has its room but no focus panel yet (PF-11), library sections have no hero yet (PF-07). |
 
 ## Interactions
 
@@ -103,7 +103,6 @@ The repository documents name these points but not enough to build them as the A
 | --- | --- | --- |
 | Design tokens of Velvet Gallery | PF-04 | Colors, type scale, spacing, corner radii and card proportions of `core:designsystem`. The Windows theme uses its own values in the documented direction. |
 | Five palettes | PF-04 | Names, colors and how the user picks them (`ThemePreset`). |
-| Chromatic Environment | PF-04 | How the animated artwork palettes are derived and animated. |
 | Wordmark and loading animation | PF-01, PF-04 | The cinematic loading sequence. |
 | Home row order and recommendation ranking | PF-06 | `HomeRowPolicy` and the ranking policy in `domain`. |
 | Hero source order and fallback | PF-06, PF-19 | `HomeHeroUseCase`: the owner decided Seerr first on 2026-12-12; whether Android shows anything else in the fallback. |

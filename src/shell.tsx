@@ -1,9 +1,9 @@
 import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Assessment, type Failure, type Item, type MediaType, type SeerrSnapshot, type Snapshot, artwork, asFailure, call, playable, watched } from "./api";
 import { type Language, describe, useI18n } from "./i18n";
-import { setAmbient } from "./chromatic";
+import { EnvironmentOwner, RoomSurface, StageSurface, environment } from "./environment";
 import { gridStep, versionLabels } from "./media";
-import { Wordmark } from "./brand";
+import { Mark, Wordmark } from "./brand";
 import { THEMES, applyTheme, storedTheme, themeSwatches } from "./theme";
 import { CollectionView, DetailsView, DiscoverView, HomeView, LibraryView, PersonView, RequestView, SearchView } from "./views";
 
@@ -20,8 +20,14 @@ export type View =
   | { name: "search"; query?: string }
   | { name: "settings"; section?: SettingsSection };
 
-/** Where to return to: the view plus its scroll position and focused card. */
-type Entry = { view: View; scroll: number; focus: string | null };
+/** Where to return to: the view plus its scroll position and focused card. `id` owns the entry's room. */
+type Entry = { id: string; view: View; scroll: number; focus: string | null };
+
+let entryCount = 0;
+const entry = (view: View): Entry => ({ id: `entry-${++entryCount}`, view, scroll: 0, focus: null });
+
+/** Views that stand in the Chromatic Environment (Android ENVIRONMENT_ROUTES); Settings is opaque. */
+const ENVIRONMENT_VIEWS: View["name"][] = ["home", "discover", "search", "library", "collection", "details", "request", "person"];
 
 export type MenuAction = "watched" | "unwatched" | "removeContinue" | "show" | "season";
 
@@ -115,7 +121,7 @@ export function Shell(props: {
 }) {
   const { session, onFailure } = props;
   const { t } = useI18n();
-  const [stack, setStack] = useState<Entry[]>([{ view: { name: "home" }, scroll: 0, focus: null }]);
+  const [stack, setStack] = useState<Entry[]>(() => [entry({ name: "home" })]);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [changed, setChanged] = useState(0);
   const [actionError, setActionError] = useState<Failure | null>(null);
@@ -130,7 +136,7 @@ export function Shell(props: {
       const top = { ...entries[entries.length - 1], scroll: element?.scrollTop ?? 0, focus: focused };
       // Top-level destinations replace the history instead of growing it.
       const base = TOP_LEVEL.includes(view.name) ? [] : [...entries.slice(0, -1), top];
-      return [...base, { view, scroll: 0, focus: null }];
+      return [...base, entry(view)];
     });
     restoring.current = null;
     element?.scrollTo({ top: 0 });
@@ -171,7 +177,7 @@ export function Shell(props: {
     sessionStorage.setItem("plexflix.identity", identity);
     restoring.current = null;
     setMenu(null);
-    setStack((entries) => entries.length === 1 && entries[0].view.name === "home" ? entries : [{ view: { name: "home" }, scroll: 0, focus: null }]);
+    setStack((entries) => entries.length === 1 && entries[0].view.name === "home" ? entries : [entry({ name: "home" })]);
   }, [identity]);
 
   const fail = useCallback((error: unknown) => {
@@ -232,6 +238,12 @@ export function Shell(props: {
   );
   const view = current.view;
   const viewKey = JSON.stringify(view);
+  const inEnvironment = ENVIRONMENT_VIEWS.includes(view.name);
+  // Each history entry owns its room; only the visible one may change it, popped entries are forgotten.
+  useEffect(() => {
+    if (inEnvironment) environment.activate(current.id);
+    environment.retainOnly(stack.map((item) => item.id));
+  }, [current.id, inEnvironment, stack]);
   const libraryActive = (id: string) => view.name === "library" && view.id === id;
   const profile = session.profiles.find((item) => item.uuid === session.activeProfile);
   const nav = (name: View["name"], label: string, icon: Parameters<typeof Icon>[0]["name"], target: View) =>
@@ -240,9 +252,9 @@ export function Shell(props: {
     </button>;
 
   return <div className="shell" data-screen="shell">
-    <div className="ambient" aria-hidden="true" />
+    <RoomSurface visible={inEnvironment} />
     <nav className="sidebar" aria-label="Plexflix">
-      <strong className="brand"><Wordmark /></strong>
+      <strong className="brand"><Wordmark /><Mark /></strong>
       {nav("home", t("nav.home"), "home", { name: "home" })}
       {nav("discover", t("nav.discover"), "discover", { name: "discover" })}
       {nav("search", t("nav.search"), "search", { name: "search" })}
@@ -258,6 +270,7 @@ export function Shell(props: {
       </button>}
     </nav>
     <main className="content" ref={content} tabIndex={-1}>
+      {inEnvironment && <StageSurface />}
       {!session.serverReachable && <p className="notice offline" role="status">
         <span>{t("server.offline")}</span>
         <button className="quiet" onClick={props.onRevalidate}>{t("common.retry")}</button>
@@ -266,7 +279,7 @@ export function Shell(props: {
       {actionError && <p className="notice" role="alert"><span>{describe(t, actionError)}</span>
         <button className="link" onClick={() => setActionError(null)} aria-label={t("common.close")}>×</button></p>}
       {stack.length > 1 && <button className="quiet back" onClick={back}>← {t("common.back")}</button>}
-      <div key={viewKey} className="view">
+      <EnvironmentOwner.Provider value={current.id}><div key={viewKey} className="view">
         {view.name === "home" && <HomeView context={context} />}
         {view.name === "discover" && <DiscoverView context={context} />}
         {view.name === "library" && <LibraryView context={context} library={session.libraries.find((library) => library.id === view.id)} />}
@@ -276,7 +289,7 @@ export function Shell(props: {
         {view.name === "request" && <RequestView context={context} mediaType={view.mediaType} id={view.id} title={view.title} />}
         {view.name === "search" && <SearchView context={context} />}
         {view.name === "settings" && <Settings {...props} initial={view.section} ready={ready} />}
-      </div>
+      </div></EnvironmentOwner.Provider>
     </main>
     {menu && <ContextMenu menu={menu} onClose={() => { const focus = menu.returnFocus; setMenu(null); focus?.focus(); }}
       onAction={(action) => { const item = menu.item; setMenu(null); void act(item, action); }} />}
@@ -382,7 +395,7 @@ function Settings(props: Parameters<typeof Shell>[0] & { initial?: SettingsSecti
   const { t } = useI18n();
   const { session, ready } = props;
   const [section, setSection] = useState<SettingsSection>(props.initial ?? "account");
-  useEffect(() => { setAmbient(null); ready(); }, [ready]);
+  useEffect(() => { ready(); }, [ready]);
   const profile = session.profiles.find((item) => item.uuid === session.activeProfile);
   const server = session.servers.find((item) => item.id === session.activeServer);
   const sections: [SettingsSection, string][] = [

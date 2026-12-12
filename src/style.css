@@ -171,14 +171,26 @@ label { margin-right: 10px; }
 .avatar { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--surface-elevated); color: var(--text-primary); font-size: 30px; font-weight: 600; }
 .avatar.small { width: 28px; height: 28px; font-size: 14px; flex: 0 0 auto; }
 
-/* Chromatic environment: the shell's light comes from the current artwork. */
+/* Chromatic Environment (Android ChromaticEnvironmentSurface and StagePainting).
+   The room: Environment Base to Accent at 115 degrees, the velvet seam from 300 dp down.
+   Two keyframe slots crossfade; environment.tsx sets their colors and opacities. */
 .shell { position: relative; display: grid; grid-template-columns: calc(256 * var(--dp) + 20 * var(--dp)) 1fr; height: 100vh; isolation: isolate; }
-.ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+.room { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--obsidian); }
+.room.hidden { display: none; }
+.room-slot { position: absolute; inset: 0; opacity: 0;
   background:
-    radial-gradient(ellipse 70% 60% at 78% 0%, rgb(var(--ambient) / .95), transparent 70%),
-    radial-gradient(ellipse 60% 50% at 10% 100%, rgb(var(--ambient) / .35), transparent 70%),
-    var(--obsidian);
-  transition: background 900ms var(--ease); }
+    linear-gradient(to bottom, transparent calc(300 * var(--dp)), color-mix(in srgb, var(--room-velvet) 0%, transparent) calc(300 * var(--dp)),
+      color-mix(in srgb, var(--room-velvet) 62%, transparent) 100%),
+    linear-gradient(115deg, var(--room-base) 0%, var(--room-base) 30%, var(--room-accent) 100%); }
+/* The stage: 430 dp of artwork at the top of the page, scrolling with it. The image fills the
+   width, aligned right with its focus at 40 %; scrim and image fade into the room together.
+   Layers add up during a transition (Android draws them with BlendMode.Plus). */
+.content { position: relative; isolation: isolate; }
+.stage { position: absolute; top: 0; left: 0; right: 0; height: calc(430 * var(--dp)); z-index: -1; pointer-events: none; overflow: hidden; isolation: isolate;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 46%, rgb(0 0 0 / .72) 66%, rgb(0 0 0 / .26) 85%, transparent 100%); }
+.stage-layer { position: absolute; inset: 0; mix-blend-mode: plus-lighter; opacity: 0; }
+.stage-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 40%; }
+.stage-scrim { position: absolute; inset: 0; }
 /* Navigation island (VelvetOverlaySidebar): 256 dp of frosted glass, 20 dp from the edge, radius 26 dp.
    On Windows the island stays open beside the content instead of sliding over it. */
 .sidebar { display: flex; flex-direction: column; gap: 2px; margin: calc(20 * var(--dp)) 0 calc(20 * var(--dp)) calc(20 * var(--dp)); padding: 20px 12px;
@@ -189,6 +201,7 @@ label { margin-right: 10px; }
   backdrop-filter: blur(28px) saturate(140%); box-shadow: 0 22px 44px #00000073; }
 .sidebar .brand { padding: 0 10px 18px; }
 .sidebar .brand .wordmark-logo { height: calc(15 * var(--dp)); }
+.sidebar .brand .mark-logo { display: none; width: auto; height: 28px; }
 .nav { justify-content: flex-start; gap: 10px; min-height: calc(40 * var(--dp)); padding: 0 10px; border: none; border-radius: var(--r-panel); background: none; text-align: left;
   font-size: calc(13.5 * var(--sp)); font-weight: 500; color: #FFFFFFCC; text-shadow: 0 1px 8px #00000099; overflow: hidden; }
 .nav span { overflow: hidden; text-overflow: ellipsis; }
@@ -208,10 +221,6 @@ label { margin-right: 10px; }
 
 /* Home hero */
 .hero { position: relative; min-height: clamp(340px, 52vh, 560px); margin: -28px calc(-1 * var(--s-screen)) 12px; display: flex; align-items: flex-end; overflow: hidden; }
-.hero-art { position: absolute; inset: 0; background-size: cover; background-position: center 22%;
-  mask-image: linear-gradient(to right, #000 25%, #0009 60%, transparent), linear-gradient(#000 55%, transparent);
-  mask-composite: intersect; animation: settle 1.4s var(--ease) both; }
-.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--obsidian) 80%, transparent), transparent 62%); pointer-events: none; }
 .hero-body { position: relative; z-index: 1; max-width: min(640px, 60%); padding: 0 var(--s-screen) 40px; animation: rise var(--slow) var(--ease) both; }
 .eyebrow { margin: 0 0 10px; font-size: calc(11 * var(--sp)); line-height: calc(14 * var(--sp)); font-weight: 600; letter-spacing: .3px; text-transform: uppercase; color: var(--text-secondary); }
 .hero-title { margin: 0 0 10px; font-size: calc(34 * var(--sp)); line-height: calc(40 * var(--sp)); letter-spacing: -.6px; font-weight: 600; }
@@ -297,8 +306,6 @@ label { margin-right: 10px; }
 
 /* Details */
 .details { position: relative; }
-.backdrop { position: absolute; inset: -28px calc(-1 * var(--s-screen)) auto; height: 520px; background-size: cover; background-position: center 20%; opacity: .42;
-  mask-image: linear-gradient(#000 30%, transparent); z-index: -1; animation: settle 1.4s var(--ease) both; }
 .details-head { display: grid; grid-template-columns: minmax(160px, 260px) 1fr; gap: clamp(20px, 3vw, 40px); align-items: start; padding-top: clamp(40px, 10vh, 120px); }
 .details-poster { width: 100%; border-radius: var(--r-card); background: var(--surface-elevated); box-shadow: 0 24px 60px #000c; aspect-ratio: 2 / 3; object-fit: cover; }
 .details-poster.still { aspect-ratio: 16 / 9; }
@@ -379,16 +386,16 @@ button.person:hover img, button.person:focus-visible img { transform: scale(1.05
 @keyframes shimmer { to { background-position: -150% 0; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-@keyframes settle { from { opacity: 0; transform: scale(1.04); } }
 @keyframes pop { from { opacity: 0; transform: scale(.97); } }
 
 /* Narrow windows: icon rail, then a top bar. */
 @media (max-width: 1080px) {
   .shell { grid-template-columns: 72px 1fr; }
   .sidebar { padding: 18px 10px; align-items: stretch; }
-  .sidebar .brand { font-size: 0; padding: 0 0 18px; text-align: center; }
-  .sidebar .brand::before { content: "P"; font-size: 28px; }
-  .sidebar .brand span { display: none; }
+  /* The icon rail shows the Plexflix mark instead of the wordmark. */
+  .sidebar .brand { padding: 0 0 18px; text-align: center; }
+  .sidebar .brand .wordmark-logo { display: none; }
+  .sidebar .brand .mark-logo { display: inline-block; }
   .nav { justify-content: center; padding: 10px; }
   .nav span:not(.avatar), .nav-heading { display: none; }
   .settings-layout { grid-template-columns: 1fr; }
@@ -409,7 +416,7 @@ button.person:hover img, button.person:focus-visible img { transform: scale(1.05
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 @media (forced-colors: active) {
-  .ambient, .hero-art, .backdrop { display: none; }
+  .room, .stage { display: none; }
   .nav.active { outline: 2px solid CanvasText; }
 }
 

@@ -4,7 +4,8 @@ import {
   type MediaType, type Outcome, type Page, type RequestSeason, type RequestTitle, type TitlePage, type Trending, type TrendingSource,
   SORTS, artwork, asFailure, call, playable, watched,
 } from "./api";
-import { setAmbient, useAmbient } from "./chromatic";
+import { useEnvironment } from "./environment";
+import { ROUTE_ENVIRONMENTS } from "./artwork";
 import { type Translate, describe, useI18n } from "./i18n";
 import { exactMatch, qualityBadges, requestBadge, requestableSeasons, searchOrder, titleLogo, toggleSeason, unique } from "./media";
 import { Card, type Context, type MenuAction } from "./shell";
@@ -151,7 +152,6 @@ function episodeLabel(item: Item, t: Translate) {
 function Hero({ item, context }: { item: Item; context: Context }) {
   const { t } = useI18n();
   const title = displayTitle(item);
-  useAmbient(artwork(item.art, 48, 27));
   const left = item.viewOffset && item.duration ? minutes(item.duration - item.viewOffset) : 0;
   const key = item.ratingKey;
   const meta = [
@@ -162,7 +162,6 @@ function Hero({ item, context }: { item: Item; context: Context }) {
     item.genres.slice(0, 3).map((genre) => genre.tag).join(", "),
   ].filter(Boolean).join(" · ");
   return <section className="hero" aria-label={t("home.featured")}>
-    <div className="hero-art" style={{ backgroundImage: `url("${artwork(item.art, 1600, 900)}")` }} aria-hidden="true" />
     <div className="hero-body">
       <p className="eyebrow">{t("home.featured")}</p>
       <h2 className="hero-title"><TitleLogo item={item} title={title} /></h2>
@@ -197,9 +196,12 @@ export function HomeView({ context }: { context: Context }) {
   useEffect(() => {
     const failed = data?.continueWatching.error ?? data?.recentlyAdded.error;
     if (failed) context.fail(failed);
-    if (data && trending && !data.hero && !trendingHero) setAmbient(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, trending]);
+  // The room follows the hero's artwork; while the hero is unknown the page keeps the room it stands in.
+  const heroArt = !data || !trending ? undefined : trendingHero ? { backdrop: trendingHero.backdrop, poster: trendingHero.poster }
+    : data.hero ? { backdrop: data.hero.art, poster: data.hero.thumb } : null;
+  useEnvironment(heroArt);
   return <>
     <h1 className="visually-hidden" tabIndex={-1}>{t("nav.home")}</h1>
     {error && <Problem error={error} retry={retry} />}
@@ -321,7 +323,7 @@ export function LibraryView({ context, library }: { context: Context; library?: 
   const [total, setTotal] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => { setAmbient(null); }, [section]);
+  useEnvironment(null, { route: ROUTE_ENVIRONMENTS.libraries });
 
   useEffect(() => {
     if (!video) { context.ready(); return; }
@@ -419,7 +421,7 @@ export function LibraryView({ context, library }: { context: Context; library?: 
 export function CollectionView({ context, collection, title }: { context: Context; collection: string; title: string }) {
   const fetch = useCallback((from: number, size: number) =>
     call<Page>("collection_items", { key: collection, start: from, size }), [collection]);
-  useEffect(() => { setAmbient(null); }, [collection]);
+  useEnvironment(null, { route: ROUTE_ENVIRONMENTS.libraries });
   return <section>
     <h1 tabIndex={-1}>{title}</h1>
     <PagedGrid fetch={fetch} resetKey={collection} context={context} />
@@ -483,7 +485,7 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
   const { t, language } = useI18n();
   const { data, error, retry } = useLoad(() => call<Details>("details", { key: itemKey }), [itemKey], context);
   const item = data?.item;
-  useAmbient(item?.art ? artwork(item.art, 48, 27) : undefined);
+  useEnvironment(item ? { backdrop: item.art, poster: item.type === "episode" ? item.thumb : item.thumb ?? item.parentThumb } : error ? null : undefined, { posterOnStage: false });
   if (error) return <Problem error={error} retry={retry} />;
   if (!data || !item) return <Loading><div className="details-skeleton"><span className="skeleton details-poster-skeleton" /><span className="skeleton skeleton-lines" /></div></Loading>;
   const { children, similar, extras, nextUp } = data;
@@ -517,7 +519,6 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
   const poster = item.type === "episode" ? item.thumb : item.thumb ?? item.parentThumb;
 
   return <article className="details">
-    {item.art && <div className="backdrop" style={{ backgroundImage: `url("${artwork(item.art, 1600, 900)}")` }} aria-hidden="true" />}
     <div className="details-head">
       {poster ? <img className={item.type === "episode" ? "details-poster still" : "details-poster"} alt=""
         src={artwork(poster, 300, item.type === "episode" ? 169 : 450)} /> : <span className="details-poster placeholder" aria-hidden="true">{title.slice(0, 1)}</span>}
@@ -614,7 +615,8 @@ export function DetailsView({ context, itemKey, onAction }: { context: Context; 
 export function PersonView({ context, id, title, thumb }: { context: Context; id: string; title: string; thumb: string | null }) {
   const { t } = useI18n();
   const { data, error, retry } = useLoad(() => call<Credits[]>("person", { id }), [id], context);
-  useEffect(() => { setAmbient(null); }, [id]);
+  // The person page stands in the room it was opened from.
+  useEnvironment(null);
   return <section className="person-page">
     <div className="person-head">
       {thumb ? <img className="portrait" alt="" src={artwork(thumb, 240, 240)} /> : <span className="portrait avatar">{title.slice(0, 1)}</span>}
@@ -657,11 +659,9 @@ function RequestCard({ title, context }: { title: RequestTitle; context: Context
 /** The Discover hero: the first trending title with a backdrop. */
 function TrendingHero({ title, source, context }: { title: RequestTitle; source: TrendingSource | null; context: Context }) {
   const { t } = useI18n();
-  useAmbient(title.backdrop ? artwork(title.backdrop, 48, 27) : undefined);
   const meta = [title.year, t(title.mediaType === "movie" ? "request.movie" : "request.tv")].filter(Boolean).join(" · ");
   const libraryKey = title.libraryKey;
   return <section className="hero" aria-label={t("discover.trending")}>
-    <div className="hero-art" style={{ backgroundImage: `url("${artwork(title.backdrop, 1600, 900)}")` }} aria-hidden="true" />
     <div className="hero-body">
       <p className="eyebrow">{source === "plexDiscover" ? `${t("discover.trending")} · ${t("discover.fromPlex")}` : t("discover.trending")}</p>
       <h2 className="hero-title">{title.title}</h2>
@@ -681,8 +681,9 @@ function TrendingHero({ title, source, context }: { title: RequestTitle; source:
 export function DiscoverView({ context }: { context: Context }) {
   const { t, language } = useI18n();
   const { data, error, retry } = useLoad(() => call<Discover>("seerr_discover", { language }), [language], context);
-  useEffect(() => { setAmbient(null); }, []);
   const hero = data?.trending.items.find((item) => item.backdrop) ?? null;
+  // Discover keeps its route room; only the stage image and its scrim follow the hero.
+  useEnvironment(hero ? { backdrop: hero.backdrop, poster: hero.poster } : data || error ? null : undefined, { route: ROUTE_ENVIRONMENTS.discover });
   const rows: [string, "trending" | "popular" | "requests", Parameters<Translate>[0]][] = [
     [t("discover.trending"), "trending", "discover.emptyTrending"],
     [t("discover.popular"), "popular", "discover.emptyPopular"],
@@ -732,7 +733,7 @@ export function RequestView({ context, mediaType, id, title }: { context: Contex
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ text: string } | { error: Failure } | null>(null);
   const detail = data?.detail;
-  useAmbient(detail?.backdrop ? artwork(detail.backdrop, 48, 27) : undefined);
+  useEnvironment(detail ? { backdrop: detail.backdrop, poster: detail.poster } : error ? null : undefined, { posterOnStage: false });
   // After a reload only seasons that are still open stay selected.
   useEffect(() => {
     if (!detail) return;
@@ -784,7 +785,6 @@ export function RequestView({ context, mediaType, id, title }: { context: Contex
   }
 
   return <article className="details request-page">
-    {detail.backdrop && <div className="backdrop" style={{ backgroundImage: `url("${artwork(detail.backdrop, 1600, 900)}")` }} aria-hidden="true" />}
     <div className="details-head">
       {detail.poster ? <img className="details-poster" alt="" src={artwork(detail.poster, 300, 450)} />
         : <span className="details-poster placeholder" aria-hidden="true">{(detail.title || title).slice(0, 1)}</span>}
@@ -864,7 +864,7 @@ export function SearchView({ context }: { context: Context }) {
   const [requestError, setRequestError] = useState<Failure | null>(null);
   const shown = useRef(false);
 
-  useEffect(() => { setAmbient(null); }, []);
+  useEnvironment(null, { route: ROUTE_ENVIRONMENTS.search });
   // Requests results come from Seerr on their own; a Seerr error never hides the Plex results.
   useEffect(() => {
     const text = query.trim();

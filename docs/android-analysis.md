@@ -51,11 +51,20 @@ A preset changes only the interaction colour (focus fill, focus ring, progress, 
 - **Extraction** (`ArtworkPaletteExtractor.kt`, a port of the design reference `referenz-extraktion.py`): the artwork is read once into a colour zone (x 35–100 %, y 0–85 %, resized to 96 × 54 with Pillow's BOX filter) and a contrast zone (x 0–40 %, y 35–85 %, 64 × 36). Contrast class from the mean OKLab L of the colour zone and the 95th percentile L of the contrast zone: bright artwork if mean > 0.55 or text L > 0.56, high dark if mean < 0.24 and text L < 0.35, else balanced. Pixels count when chroma > 0.025 and 0.08 < L < 0.96; under 6 % such pixels gives the neutral room. Base hue: peak of a 36-bin hue histogram weighted by √C, smoothed with (0.4, 0.8, 1, 0.8, 0.4); accent hue: the same with weight C^1.5·√L, only 25–70° from the base hue, else (share under 10 %) the base hue. Hues 75–125° are moved away from olive. Base L 0.225 / 0.262 / 0.275 by class; base C = 0.62·C clamped to 0.030–0.066; accent L + 0.055, C = 0.75·C clamped to 0.045–0.092; velvet L − 0.058, C = 0.36·C clamped to 0.016–0.034. Out-of-gamut colours lose chroma in steps of 0.004. The test resources hold seven images and the reference's expected results.
 - **Neutral room**: OKLCH (0.20, 0.010, 300), accent (0.27, 0.014, 300), velvet (0.16, 0.008, 300).
 - **Route rooms** (`EnvironmentHost.kt`, fixed, never react to content): Discover `#052131` / `#3F1C31` / `#0A151D`, Libraries `#121D28` / `#012D31` / `#0D1217`, Search `#161835` / `#322132` / `#0F101E`, Settings `#281423` / `#202127` / `#170E15` (base, accent, velvet).
-- **Room**: a 115° linear gradient base → base at α 0.3 → accent, plus a vertical velvet gradient from the seam (300 dp) to the bottom at α 0.62.
+- **Room** (`ChromaticEnvironment.kt`): a 115° linear gradient with the base at 0 % and 30 % and the accent at 100 %, plus a vertical velvet gradient from the seam (300 dp) to the bottom, velvet α 0 to α 0.62. Two offscreen slots hold the keyframes; only the visible keyframes are drawn.
 - **Stage** (`StagePainting.kt`): the artwork fills the width, aligned right, vertical focus at 40 %, 430 dp high. A horizontal text scrim in the room base (stops 0 / 0.36 / 0.44 / 0.54 / 0.72 at factors 1 / 0.94 / 0.74 / 0.38 / 0) with strength 0.62, 0.76 or 0.88 by contrast class, then an alpha mask (opacity 1 down to 46 %, 0.72 at 66 %, 0.26 at 85 %, 0 at the bottom).
 - **Transitions**: room and image change together in 500 ms (`FastOutSlowInEasing`). A room change crossfades three keyframes: from, the OKLCH midpoint (so no grey middle), to. A change starts only when the new image and palette are ready; until then the old room stays. A new request during a transition starts from the visible mix (at most three stage layers). Each page keeps its last room, so going back shows it at once; late results of pages that left the back stack are ignored (`EnvironmentOwnership.kt`). The room is never black: route palette, then the scene, then the last known palette of that artwork, then the current room, then neutral.
 - **Caches**: palettes by pixel fingerprint (FNV-1a over the colour zone, 256 entries) and by artwork identity (Plex transcoder inner path, TMDB path without size, else path without size and token parameters).
-- Mode: the backdrop is used; a poster only when there is no backdrop (poster fallback).
+- Mode: the backdrop is used; a poster only when there is no backdrop (poster fallback). Plex backdrops are requested at 1280 × 720 (`PlexMediaApi.transcodeUrl`), TMDB ones at `w1280`; the extractor samples the image at that size.
+- **Where the environment shows** (`AppRoutes.ENVIRONMENT_ROUTES`): Home, Discover, Search, library section, movie, series, Seerr movie and series, collection and actor pages. Everything else (Settings, the library overview, the player) is opaque on the obsidian background; the Settings route palette is defined but no page uses it.
+- **Per page** (`ChromaticHeroBackdrop` calls):
+  - Home: the active hero slide; the room follows its artwork, the next slide is preloaded.
+  - Discover: the hero with the fixed Discover room; only the image and its scrim strength follow the artwork.
+  - Search (`SearchFocusPanel`): the fixed Search room, `posterOnStage = false`.
+  - Library section: the library hero (artwork room); without a hero, and on collection pages, the fixed Libraries room without a stage.
+  - Movie, series, Seerr detail: the title's backdrop, `posterOnStage = false` (a poster only colours the room).
+  - Actor page: no artwork of its own; it stands in the room it was opened from.
+  - No artwork at all: the neutral room without a stage. Load error: last known palette of the artwork, else of the page, else the current room.
 
 ### What Windows takes from section 1
 
@@ -64,5 +73,15 @@ A preset changes only the interaction colour (focus fill, focus ring, progress, 
 | Five presets, ids, legacy id, contrast rules, settings rows | `src/theme.ts`, Settings > Theme, stored as `plexflix.themePreset` in the WebView's local storage (device-wide like Android) | 1 |
 | Manrope, type scale, spacing, shapes, focus ring, pills, cards, island | `src/style.css`, `src/assets/fonts` | 1 |
 | Wordmark, loading screen with the 25 s restart offer | `src/brand.tsx` (restart reloads the window) | 1 |
-| Chromatic extraction, route rooms, stage mask and scrim, 500 ms transitions, page ownership | — | 2 |
+| Chromatic extraction, route rooms, stage mask and scrim, 500 ms transitions, page ownership | `src/artwork.ts` (extractor, OKLCH, cache, ownership, transitions; parity test against the seven Android reference images), `src/environment.tsx` (room, stage, host), `src/style.css` | 2 |
 | Title logo retry and white tint for dark logos | — | with PF-08 |
+
+### Windows adaptations of the Chromatic Environment (package 2)
+
+- The room is fixed behind the whole window, so the frosted island shows it like the Android overlay sidebar. The stage sits at the top of the scrolling content column (the island stays open beside the content on Windows) and scrolls with the page.
+- The palette is always sampled from the artwork at exactly 1280 × 720 like on Android. On a scaled display (125 % and more) the stage shows a second, sharper copy at the screen scale.
+- Stage layers are added with `mix-blend-mode: plus-lighter` during a transition, the WebView form of Android's `BlendMode.Plus` with premasked bitmaps; the mask covers all layers at once.
+- A returning page loads its data again on Windows. Until it has, it keeps its stored room and stage instead of falling back to the current room.
+- With "reduce motion" set in Windows, the room and stage change at once instead of over 500 ms. In high-contrast mode the room and stage are not drawn.
+- The palette cache holds 256 entries like Android; the last two scenes stay decoded.
+
