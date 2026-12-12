@@ -26,6 +26,14 @@
     "allow-remove-from-continue-watching",
     "allow-library-hubs",
     "allow-person",
-    "allow-seerr-endpoint"
+    "allow-seerr-endpoint",
+    "allow-seerr-status",
+    "allow-seerr-connect",
+    "allow-seerr-disconnect",
+    "allow-seerr-discover",
+    "allow-seerr-title",
+    "allow-seerr-request",
+    "allow-seerr-search",
+    "allow-plex-trending"
   ]
 }

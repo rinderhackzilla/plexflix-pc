@@ -1,11 +1,12 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  type Browse, type Choice, type Credits, type Details, type Failure, type Filters, type Home, type Hub, type Item, type Library, type Page,
-  SORTS, artwork, call, playable, watched,
+  type Browse, type Choice, type Credits, type Details, type Discover, type Failure, type Filters, type Home, type Hub, type Item, type Library,
+  type MediaType, type Outcome, type Page, type RequestSeason, type RequestTitle, type TitlePage,
+  SORTS, artwork, asFailure, call, playable, watched,
 } from "./api";
 import { setAmbient, useAmbient } from "./chromatic";
 import { type Translate, describe, useI18n } from "./i18n";
-import { exactMatch, qualityBadges, searchOrder, titleLogo, unique } from "./media";
+import { exactMatch, qualityBadges, requestBadge, requestableSeasons, searchOrder, titleLogo, toggleSeason, unique } from "./media";
 import { Card, type Context, type MenuAction } from "./shell";
 
 const PAGE = 60;
@@ -80,12 +81,13 @@ function Loading({ children }: { children: ReactNode }) {
 }
 
 /** A horizontal row with arrow-key navigation and scroll buttons for the mouse. */
-function Row({ title, children, error, retry, empty }: {
+function Row({ title, children, error, retry, empty, emptyText }: {
   title: string;
   children: ReactNode;
   error?: Failure;
   retry?: () => void;
   empty?: boolean;
+  emptyText?: string;
 }) {
   const { t } = useI18n();
   const strip = useRef<HTMLDivElement>(null);
@@ -112,7 +114,7 @@ function Row({ title, children, error, retry, empty }: {
   return <section className="row">
     <h2>{title}</h2>
     {error && retry ? <Problem error={error} retry={retry} /> : empty
-      ? <p className="muted">{t("home.empty")}</p>
+      ? <p className="muted">{emptyText ?? t("home.empty")}</p>
       : <div className="row-frame">
         {!edges.start && <button className="row-scroll start" tabIndex={-1} aria-label={t("common.scrollLeft")} onClick={() => scroll(-1)}>‹</button>}
         <div className="row-items" ref={strip} data-nav-group="row" onScroll={update}>{children}</div>
@@ -619,34 +621,248 @@ export function PersonView({ context, id, title, thumb }: { context: Context; id
   </section>;
 }
 
-export function DiscoverView({ context }: { context: Context }) {
+/** A Seerr title as a poster card with its request status; opens the request page. */
+function RequestCard({ title, context }: { title: RequestTitle; context: Context }) {
   const { t } = useI18n();
-  useEffect(() => { setAmbient(null); context.ready(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
-  const sections = [t("discover.trending"), t("discover.popular"), t("discover.requests")];
-  return <section className="discover">
-    <h1 tabIndex={-1}>{t("nav.discover")}</h1>
-    <p className="muted">{t("discover.stage")}</p>
-    {sections.map((title, index) => <section key={title} className="row">
-      <h2>{title}</h2>
-      <div className="source-state">
-        <p>{t("discover.notConnected")}</p>
-        {index === 0 && <p className="muted small">{t("discover.trendingSources")}</p>}
-        {index === 0 && <button className="quiet" onClick={() => context.open({ name: "settings", section: "connections" })}>{t("discover.openSettings")}</button>}
+  const badge = requestBadge(title);
+  const status = badge ? t(`request.badge.${badge}` as Parameters<Translate>[0]) : "";
+  const kind = t(title.mediaType === "movie" ? "request.movie" : "request.tv");
+  return <button className="card-item" data-key={`request-${title.mediaType}-${title.id}`}
+    aria-label={[title.title, title.year, kind, status].filter(Boolean).join(", ")}
+    onClick={() => context.open({ name: "request", mediaType: title.mediaType, id: title.id, title: title.title })}>
+    <span className="poster" style={{ aspectRatio: "200 / 300" }}>
+      {title.poster ? <img loading="lazy" decoding="async" alt="" src={artwork(title.poster, 200, 300)} />
+        : <span className="placeholder" aria-hidden="true">{title.title.slice(0, 1)}</span>}
+      {badge && <span className={`request-badge ${badge}`} aria-hidden="true">{status}</span>}
+    </span>
+    <span className="card-title">{title.title}</span>
+    <span className="card-subtitle">{[title.year, kind].filter(Boolean).join(" · ")}</span>
+  </button>;
+}
+
+/** The Discover hero: the first trending title with a backdrop. */
+function TrendingHero({ title, context }: { title: RequestTitle; context: Context }) {
+  const { t } = useI18n();
+  useAmbient(title.backdrop ? artwork(title.backdrop, 48, 27) : undefined);
+  const meta = [title.year, t(title.mediaType === "movie" ? "request.movie" : "request.tv")].filter(Boolean).join(" · ");
+  const libraryKey = title.libraryKey;
+  return <section className="hero" aria-label={t("discover.trending")}>
+    <div className="hero-art" style={{ backgroundImage: `url("${artwork(title.backdrop, 1600, 900)}")` }} aria-hidden="true" />
+    <div className="hero-body">
+      <p className="eyebrow">{t("discover.trending")}</p>
+      <h2 className="hero-title">{title.title}</h2>
+      <p className="meta">{meta}</p>
+      <RequestStatus value={title} />
+      {title.overview && <p className="hero-summary">{title.overview}</p>}
+      <div className="actions">
+        <button data-key={`hero-request-${title.mediaType}-${title.id}`}
+          onClick={() => context.open({ name: "request", mediaType: title.mediaType, id: title.id, title: title.title })}>{t("home.details")}</button>
+        {libraryKey && <button className="quiet" onClick={() => context.open({ name: "details", key: libraryKey })}>{t("request.openInPlex")}</button>}
       </div>
-    </section>)}
+    </div>
   </section>;
 }
 
-export function SearchView({ context }: { context: Context }) {
+/** Discover: trending hero, popular films and My Requests from the connected Seerr. */
+export function DiscoverView({ context }: { context: Context }) {
+  const { t, language } = useI18n();
+  const { data, error, retry } = useLoad(() => call<Discover>("seerr_discover", { language }), [language], context);
+  useEffect(() => { setAmbient(null); }, []);
+  // Without a Requests connection the sections say where their content comes from.
+  useEffect(() => { if (error?.code === "seerrNotConfigured") context.ready(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [error]);
+  const sections = [t("discover.trending"), t("discover.popular"), t("discover.requests")];
+  const hero = data?.trending.items.find((item) => item.backdrop) ?? null;
+  const rows: [string, keyof Discover, Parameters<Translate>[0]][] = [
+    [t("discover.trending"), "trending", "discover.emptyTrending"],
+    [t("discover.popular"), "popular", "discover.emptyPopular"],
+    [t("discover.requests"), "requests", "discover.emptyRequests"],
+  ];
+  return <section className="discover">
+    <h1 tabIndex={-1}>{t("nav.discover")}</h1>
+    <p className="muted">{t("discover.intro")}</p>
+    {error?.code === "seerrNotConfigured" ? sections.map((title, index) => <section key={title} className="row">
+      <h2>{title}</h2>
+      <div className="source-state">
+        <p>{t("discover.notConnected")}</p>
+        {index === 0 && <button className="quiet" onClick={() => context.open({ name: "settings", section: "connections" })}>{t("discover.openSettings")}</button>}
+      </div>
+    </section>) : <>
+      {error && <Problem error={error} retry={retry} />}
+      {!data && !error && <Loading><RowSkeleton /><RowSkeleton /><RowSkeleton /></Loading>}
+      {hero && <TrendingHero title={hero} context={context} />}
+      {data && rows.map(([title, key, empty]) => <Row key={key} title={title} error={data[key].error} retry={retry}
+        empty={data[key].items.length === 0} emptyText={t(empty)}>
+        {data[key].items.map((item) => <RequestCard key={`${item.mediaType}-${item.id}`} title={item} context={context} />)}
+      </Row>)}
+    </>}
+  </section>;
+}
+
+/** Status chip of a title or season, or nothing when it can still be requested. */
+function RequestStatus({ value }: { value: Parameters<typeof requestBadge>[0] }) {
   const { t } = useI18n();
+  const badge = requestBadge(value);
+  return badge ? <span className={`request-status ${badge}`}>{t(`request.badge.${badge}` as Parameters<Translate>[0])}</span> : null;
+}
+
+function seasonLabel(season: RequestSeason, t: Translate) {
+  return season.number === 0 ? t("request.specials") : season.name || t("details.season", { n: season.number });
+}
+
+/** The request page of a Seerr title: status, request flow, cast and similar titles. */
+export function RequestView({ context, mediaType, id, title }: { context: Context; mediaType: MediaType; id: number; title: string }) {
+  const { t, language } = useI18n();
+  const [version, setVersion] = useState(0);
+  const { data, error, retry } = useLoad(() => call<TitlePage>("seerr_title", { mediaType, id, language }), [mediaType, id, language, version], context);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ text: string } | { error: Failure } | null>(null);
+  const detail = data?.detail;
+  useAmbient(detail?.backdrop ? artwork(detail.backdrop, 48, 27) : undefined);
+  // After a reload only seasons that are still open stay selected.
+  useEffect(() => {
+    if (!detail) return;
+    const open = new Set(requestableSeasons(detail.seasons));
+    setSelected((previous) => previous.filter((number) => open.has(number)));
+  }, [detail]);
+
+  if (error) return <Problem error={error} retry={retry} />;
+  if (!data || !detail) return <Loading><div className="details-skeleton"><span className="skeleton details-poster-skeleton" /><span className="skeleton skeleton-lines" /></div></Loading>;
+
+  const series = detail.mediaType === "tv";
+  const open = requestableSeasons(detail.seasons);
+  const quota = data.quota;
+  const limited = quota?.restricted ?? false;
+  const canSend = detail.requestable && !limited && !sending && (!series || selected.length > 0);
+  const meta = [
+    detail.year,
+    t(series ? "request.tv" : "request.movie"),
+    !series && detail.runtime && t("details.minutes", { n: detail.runtime }),
+    series && detail.seasons.some((season) => season.number > 0) && t("details.seasonsCount", { n: detail.seasons.filter((season) => season.number > 0).length }),
+    detail.genres.slice(0, 3).join(", "),
+  ].filter(Boolean).join(" · ");
+
+  async function submit() {
+    setSending(true);
+    setResult(null);
+    try {
+      const outcome = await call<Outcome>("seerr_request", { mediaType, id, seasons: series ? selected : [] });
+      setResult({ text: outcome.kind === "created"
+        ? t("request.sent", { state: t(`request.state.${outcome.state}` as Parameters<Translate>[0]) }) : t("request.nothing") });
+      setSelected([]);
+      setVersion((value) => value + 1);
+    } catch (failure) {
+      const reason = asFailure(failure);
+      setResult({ error: reason });
+      // The status may have changed on the server; show what Seerr knows now.
+      if (reason.code === "seerrDuplicate" || reason.code === "seerrRequestUnclear") setVersion((value) => value + 1);
+    } finally {
+      setSending(false);
+      setConfirming(false);
+    }
+  }
+
+  return <article className="details request-page">
+    {detail.backdrop && <div className="backdrop" style={{ backgroundImage: `url("${artwork(detail.backdrop, 1600, 900)}")` }} aria-hidden="true" />}
+    <div className="details-head">
+      {detail.poster ? <img className="details-poster" alt="" src={artwork(detail.poster, 300, 450)} />
+        : <span className="details-poster placeholder" aria-hidden="true">{(detail.title || title).slice(0, 1)}</span>}
+      <div className="details-main">
+        <p className="eyebrow">{t("request.eyebrow")}</p>
+        <h1 tabIndex={-1} className="details-title">{detail.title || title}</h1>
+        <p className="meta">{meta}</p>
+        <RequestStatus value={detail} />
+        {detail.tagline && <p className="tagline">{detail.tagline}</p>}
+        <div className="actions">
+          {detail.libraryKey && <button onClick={() => detail.libraryKey && context.open({ name: "details", key: detail.libraryKey })}>{t("request.openInPlex")}</button>}
+          {!series && detail.requestable && !confirming &&
+            <button className={detail.libraryKey ? "quiet" : undefined} disabled={!canSend} onClick={() => { setResult(null); setConfirming(true); }}>
+              {t("request.requestMovie")}</button>}
+          {series && detail.requestable && !confirming &&
+            <button className={detail.libraryKey ? "quiet" : undefined} disabled={!canSend} onClick={() => { setResult(null); setConfirming(true); }}>
+              {selected.length > 0 ? t("request.requestSeasons", { n: selected.length }) : t("request.chooseSeasons")}</button>}
+        </div>
+        {confirming && <div className="state warn request-confirm" role="group" aria-label={t("request.confirm", { title: detail.title })}>
+          <p>{t("request.confirm", { title: detail.title })}</p>
+          {series && <p className="muted small">{selected.map((number) => seasonLabel(detail.seasons.find((season) => season.number === number)!, t)).join(", ")}</p>}
+          <div className="actions">
+            <button autoFocus disabled={!canSend} onClick={() => void submit()}>{sending ? t("request.sending") : t("request.send")}</button>
+            <button className="quiet" disabled={sending} onClick={() => setConfirming(false)}>{t("common.cancel")}</button>
+          </div>
+        </div>}
+        {sending && <p className="muted small" role="status">{t("request.sending")}</p>}
+        {result && ("text" in result
+          ? <p className="state ok" role="status">{result.text}</p>
+          : <p className="state error" role="alert">{describe(t, result.error)}</p>)}
+        {!detail.requestable && !detail.libraryKey && <p className="muted small">{t(series ? "request.notRequestable.tv" : "request.notRequestable.movie")}</p>}
+        {quota && limited && <p className="muted small">{t("request.quotaUsed")}</p>}
+        {quota && !limited && quota.limit != null && quota.remaining != null &&
+          <p className="muted small">{t("request.quota", { remaining: quota.remaining, limit: quota.limit, days: quota.days ?? "" })}</p>}
+        {detail.overview && <Synopsis text={detail.overview} />}
+      </div>
+    </div>
+    {series && detail.seasons.length > 0 && <section className="request-seasons">
+      <h2>{t("request.seasons")}</h2>
+      {open.length > 1 && <label className="check season-all">
+        <input type="checkbox" checked={open.every((number) => selected.includes(number))} disabled={limited || sending}
+          onChange={(event) => setSelected(event.target.checked ? open : [])} />{t("request.allSeasons")}
+      </label>}
+      <ul>
+        {detail.seasons.map((season) => <li key={season.number}>
+          <label className={season.requestable ? "check" : "check disabled"}>
+            <input type="checkbox" disabled={!season.requestable || limited || sending} checked={selected.includes(season.number)}
+              onChange={() => setSelected((previous) => toggleSeason(previous, season.number, detail.seasons))} />
+            <span>{seasonLabel(season, t)}</span>
+            {season.episodes != null && <small className="muted">{t("details.episodesCount", { n: season.episodes })}</small>}
+          </label>
+          <RequestStatus value={{ availability: season.availability, request: season.request, presence: "unknown" }} />
+        </li>)}
+      </ul>
+    </section>}
+    {detail.cast.length > 0 && <Row title={t("details.cast")}>
+      {detail.cast.map((person, index) => <div className="person" key={`${person.name}-${index}`}>
+        {person.photo ? <img loading="lazy" alt="" src={artwork(person.photo, 160, 160)} /> : <span className="avatar">{person.name.slice(0, 1)}</span>}
+        <strong>{person.name}</strong>
+        {person.character && <small>{person.character}</small>}
+      </div>)}
+    </Row>}
+    {data.similar.length > 0 && <Row title={t("details.similar")}>
+      {data.similar.map((other) => <RequestCard key={`${other.mediaType}-${other.id}`} title={other} context={context} />)}
+    </Row>}
+  </article>;
+}
+
+export function SearchView({ context }: { context: Context }) {
+  const { t, language } = useI18n();
   const [query, setQuery] = useState(() => sessionStorage.getItem("plexflix.search") ?? "");
   const [hubs, setHubs] = useState<Hub[] | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [requests, setRequests] = useState<RequestTitle[] | null>(null);
+  const [requestError, setRequestError] = useState<Failure | null>(null);
   const shown = useRef(false);
 
   useEffect(() => { setAmbient(null); }, []);
+  // Requests results come from Seerr on their own; a Seerr error never hides the Plex results.
+  useEffect(() => {
+    const text = query.trim();
+    setRequestError(null);
+    if (!text) { setRequests(null); return; }
+    let active = true;
+    const timer = setTimeout(() => {
+      call<RequestTitle[]>("seerr_search", { query: text, language })
+        .then((value) => { if (active) setRequests(value); })
+        .catch((failure) => {
+          if (!active) return;
+          const reason = asFailure(failure);
+          setRequests(null);
+          if (reason.code !== "seerrNotConfigured") setRequestError(reason);
+        });
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [query, attempt, language, context.identity]);
   useEffect(() => {
     sessionStorage.setItem("plexflix.search", query);
     const text = query.trim();
@@ -700,7 +916,7 @@ export function SearchView({ context }: { context: Context }) {
     {error && <Problem error={error} retry={() => setAttempt((value) => value + 1)} />}
     {!query.trim() && <p className="muted">{t("search.hint")}</p>}
     {loading && !hubs && <Loading><RowSkeleton /></Loading>}
-    {ordered && ordered.length === 0 && !loading && <Empty>{t("search.none", { query: query.trim() })}</Empty>}
+    {ordered && ordered.length === 0 && !loading && !requests?.length && <Empty>{t("search.none", { query: query.trim() })}</Empty>}
     {ordered && count > 0 && <p className="visually-hidden" role="status">{t("search.count", { n: count })}</p>}
     <div ref={results} className={loading ? "results stale" : "results"}>
       {top && <section className="top-result">
@@ -710,6 +926,11 @@ export function SearchView({ context }: { context: Context }) {
       {ordered?.map((hub) => <Row key={`${hub.kind}-${hub.title}`} title={`${heading(hub)} · ${hub.items.length}`}>
         {hub.items.map((item) => <Card key={item.ratingKey} item={item} context={context} wide={item.type === "episode"} />)}
       </Row>)}
+      {query.trim() && (requestError || (requests && requests.length > 0)) &&
+        <Row title={requests?.length ? `${t("search.requests")} · ${requests.length}` : t("search.requests")}
+          error={requestError ?? undefined} retry={() => setAttempt((value) => value + 1)}>
+          {requests?.map((item) => <RequestCard key={`${item.mediaType}-${item.id}`} title={item} context={context} />)}
+        </Row>}
     </div>
   </section>;
 }

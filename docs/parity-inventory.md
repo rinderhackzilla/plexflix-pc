@@ -1,6 +1,6 @@
 # Android parity inventory
 
-**Status: working inventory, 2026-12-11, reviewed 2026-12-12.** Trakt is not part of the scope (owner correction, 2026-12-12) and is not listed. It lists every Android screen, function, interaction and state that the repository documents and says how far Plexflix for Windows has come on each. It complements the [parity matrix](parity.md), which stays the acceptance reference: every entry below belongs to exactly one PF row, and no row is changed, removed or deferred by this list.
+**Status: working inventory, 2026-12-11, reviewed 2026-12-12, updated for [Stage 4](stage-4.md) on 2026-12-12.** Trakt is not part of the scope (owner correction, 2026-12-12) and is not listed. It lists every Android screen, function, interaction and state that the repository documents and says how far Plexflix for Windows has come on each. It complements the [parity matrix](parity.md), which stays the acceptance reference: every entry below belongs to exactly one PF row, and no row is changed, removed or deferred by this list.
 
 ## Evidence and limits
 
@@ -24,15 +24,15 @@
 | Plex PIN/QR sign-in with countdown (`PlexConnectScreen`) | PF-01 | Complete | Stage 1 live checks L1–L2. |
 | Server choice and connection test (`PlexConnectionSelector`) | PF-02 | Complete | Single PMS opens by itself (ADR-008). Manual PMS entry is an open scope question in the matrix. |
 | Profile gate with avatars and PIN (`PlexHomeUserScreens`) | PF-03 | Complete | Protected and managed profiles need a matching profile on the owner's account. |
-| Requests setup during onboarding, skippable (`OnboardingScreens`) | PF-01, PF-12 | Not started | Stage 4. Settings already checks an endpoint against the LAN policy without storing or contacting it. |
+| Requests setup during onboarding, skippable (`OnboardingScreens`) | PF-01, PF-12 | Not started | Requests are connected in Settings > Connections ([Stage 4](stage-4.md)); the onboarding step is not built. |
 | Home (`HomeScreen`) | PF-06 | Partial | Hero, Continue Watching, Recently Added (grouped per season) and the PMS's own recommendation hubs are built. Trending hero sources, personalized ranking and Discover rows on Home need Stage 4 providers. Android row order is not documented. |
 | Library home with All and Collections (`LibraryDestinationScreens`) | PF-07 | Partial | Overview from the PMS section hubs, All grid, Collections and collection pages are built. Pins wait for migration 003; the muted hero trailer needs playback (ADR-007). |
 | Movie details (`MovieDetailScreen`) | PF-08 | Partial | Artwork, clear logo with text fallback, expandable synopsis, metadata, quality and audio badges, cast, extras, versions and similar titles are built. Continue and restart need playback. |
 | Series, season and episode details (`SeriesDetailScreen`) | PF-08 | Partial | Seasons, episode list with progress, next-up and watched states are built. Playback controls need ADR-007. |
 | Actor detail (`ActorDetailScreen`, `ActorDetailUseCase`) | PF-09 | Partial | Portrait and credits from the owner's libraries are built. The biography comes from Seerr `/person/{id}` (Stage 4). Provider trailers need playback. |
-| Discover (`DiscoverScreens`) | PF-13 | Partial | The screen exists with its three documented sections (trending, popular films, My Requests) and shows that their source is not connected. Content needs the Stage 4 Seerr client and the Plex Discover provider. |
-| Unified search (`DiscoverScreens`, unified search policies) | PF-11 | Partial | PMS search with films, series and episodes, best exact match and keyboard flow is built. Suggested start rows are not documented in detail; Seerr results follow in Stage 4. |
-| Requests detail (`SeerrDetailScreen`) | PF-14 | Not started | Stage 4. |
+| Discover (`DiscoverScreens`) | PF-13 | Partial | Trending hero, Trending, Popular films and My Requests from Seerr with request status and Plex match; each row fails on its own; not-connected state links to the settings. Open: Plex Discover as a trending source (owner decision on order and fallback), the Android hero form, full request history. |
+| Unified search (`DiscoverScreens`, unified search policies) | PF-11 | Partial | PMS search with films, series and episodes, best exact match and keyboard flow is built, with a Requests row from Seerr when connected; a Seerr error stays in its own row. Suggested start rows are not documented in detail. |
+| Requests detail (`SeerrDetailScreen`) | PF-14 | Partial | Artwork, metadata, status, cast, similar titles, film request and per-season selection with specials, compact confirmation, duplicate, permission and quota feedback, unclear sends and "Open in Plex" are built ([Stage 4](stage-4.md)). Open: cast links to a Seerr person page, request entry points from Plex details (not documented). |
 | Player and OSD (`PlayerOsd`, `TrackSelectionPanel`) | PF-15–PF-17 | Blocked | Needs the owner's approval of ADR-007 and the Windows playback spike. |
 | Settings hierarchy Player, Audio, Connections, Theme, About (`SettingsScreen`, `SettingsHierarchy`) | PF-18 | Partial | The five sections exist with an account section. Player and audio settings follow with playback; palettes are not documented. |
 
@@ -42,7 +42,7 @@
 | --- | --- | --- | --- |
 | Continue Watching from the PMS hub with On Deck fallback, with progress and remaining time | PF-06 | Complete | Live check S1. |
 | Recently Added with section fallbacks, series/seasons/episodes | PF-06 | Complete | Episodes of one season collapse into the season with a count of new episodes. Live check S1. |
-| Home hero from trending with fallback (`HomeHeroUseCase`) | PF-06, PF-19 | Partial | Local fallback only (first started title with a backdrop, then the newest one). Trending from Seerr and Plex Discover needs Stage 4. |
+| Home hero from trending with fallback (`HomeHeroUseCase`) | PF-06, PF-19 | Partial | Local fallback only (first started title with a backdrop, then the newest one). Seerr and Plex Discover clients exist; which source wins and the fallback order wait for the owner's decision. |
 | Personalized recommendations (`HomeRowPolicy`, recommendation ranking) | PF-06 | Partial | The PMS's own section hubs are shown, without Android's ranking, which is not documented. Which hub identifiers count as recommendations still needs a live check. |
 | Title logos with text fallback (`/clearLogos`, dark/online logo fixes) | PF-08 | Partial | Uses the item's `clearLogo` image. The `/clearLogos` endpoint and online logo candidates are not used yet. |
 | Quality and audio badges, duplicate resolution labels | PF-08 | Complete | Badges on details; duplicates carry their resolutions on the poster. |
@@ -53,9 +53,9 @@
 | Collections and collection detail | PF-07 | Complete | Live check S2. |
 | Library pins per server and profile | PF-07 | Blocked | Needs schema migration 003, planned after the Stage 1 live checks L0–L5 pass. |
 | Context actions watched, unwatched, remove from Continue Watching, go to series or season | PF-10 | Complete | Live check S4. |
-| Seerr endpoint, LAN HTTP policy, connection test, Plex SSO, session | PF-12 | Partial | Endpoint classification is built and tested (HTTPS, private HTTP with warning and confirmation, public HTTP rejected). Connecting, credentials and sessions are Stage 4 and keep ADR-006. |
-| Requests, request status and exact TMDB matching | PF-13, PF-14 | Partial | Exact matching by TMDB id and media type is built and tested: absence is confirmed only for a complete catalog, anything else stays unknown. Request status, requesting and the Seerr client are Stage 4. |
-| Trending sources Seerr and Plex Discover, Plex online metadata, TMDB artwork | PF-19 | Not started | Stage 4. |
+| Seerr endpoint, LAN HTTP policy, connection test, Plex SSO, session | PF-12 | Partial | Built and tested under ADR-006: endpoint classification, consent for the exact endpoint, pinned private HTTP with a fresh DNS check per request, no redirects, `/status`, Plex sign-in, `/auth/me`, logout, re-sign-in on 401, profile switching. Open: keeping the connection after a restart (needs storage and a migration; owner decision). |
+| Requests, request status and exact TMDB matching | PF-13, PF-14 | Partial | Exact matching, request status per title and season, film and season requests with 201, 202, 403 and 409 handled, and unclear sends are built and tested offline. Live checks R4–R8 pending. |
+| Trending sources Seerr and Plex Discover, Plex online metadata, TMDB artwork | PF-19 | Partial | Seerr trending on Discover and TMDB artwork through the `art` protocol are built. The Plex Discover client (`hubs/promoted`) is built but not shown until the owner decides the source order and fallback; its response shape is unverified. Plex online metadata is not built. |
 | Playback, tracks, subtitles, timeline, skip and autoplay | PF-15–PF-17 | Blocked | ADR-007. |
 | German and English | PF-04 | Complete | Live check S7. |
 | Five palettes | PF-04 | Needs Android source | Names and colors are not documented; one Plexflix palette is in use. |
@@ -81,7 +81,8 @@
 | Empty libraries and empty results | PF-06, PF-07, PF-11 | Own empty messages for rows, grids, collections, credits and search. |
 | Server unreachable and reconnect | PF-02 | Offline banner with retry; views read again when the server is back. |
 | Profile or server change | PF-03 | Late results are discarded by generation; views show no data of the previous profile, and navigation starts over at Home. |
-| Source not connected (Seerr, trending) | PF-13, PF-19 | Discover and Settings name the missing source. |
+| Source not connected (Seerr, trending) | PF-13, PF-19 | Discover and Settings name the missing source; Search leaves the Requests row out. |
+| Requests loading, empty and error | PF-13, PF-14 | Skeletons on Discover and the request page; own empty texts per row; Seerr errors per row with retry; request results and errors on the request page. |
 | Reduced motion, high contrast | PF-04 | Animations off with reduced motion; artwork backgrounds hidden in Windows contrast themes. |
 
 ## Summary by state
@@ -91,8 +92,7 @@ Counted per PF row, by its weakest part that is in scope today.
 | State | Rows |
 | --- | --- |
 | Complete (live check pending) | PF-01, PF-02, PF-03, PF-10 |
-| Partial | PF-04, PF-05, PF-06, PF-07, PF-08, PF-09, PF-11, PF-12, PF-13, PF-18 |
-| Not started | PF-14, PF-19 (Stage 4) |
+| Partial | PF-04, PF-05, PF-06, PF-07, PF-08, PF-09, PF-11, PF-12, PF-13, PF-14, PF-18, PF-19 |
 | Blocked | PF-15, PF-16, PF-17 (approval of ADR-007); library pins in PF-07 (migration 003 after the Stage 1 live checks) |
 
 ## Details that need the Android source
@@ -111,5 +111,7 @@ The repository documents name these points but not enough to build them as the A
 | Logo selection | PF-08 | Use of `/clearLogos` and the online logo candidates. |
 | Search start rows | PF-11 | The suggested rows shown before typing. |
 | Seerr setup paths | PF-12 | Whether API-key, admin or local login were exposed (scope register). |
+| Discover hero and My Requests | PF-13 | Whether the trending hero is one title or a carousel, whether trending also has a row, and whether My Requests is filtered or paged. |
+| Request entry points | PF-14 | Whether Plex details offer requests for missing seasons; the Seerr person page from the cast. |
 | Settings contents | PF-18 | Every option of `SettingsHierarchy` with its defaults. |
 | Exit confirmation and back behavior | PF-05 | Android's exit confirmation and startup/back stack (scope register). |

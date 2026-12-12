@@ -85,6 +85,49 @@ export type Assessment =
   | { kind: "rejected"; reason: "invalid" | "publicHttp" | "scheme" };
 export type Browse = { sort: string; genre: string | null; unwatched: boolean };
 
+/** Requests (Seerr/Jellyseerr). */
+export type MediaType = "movie" | "tv";
+export type Availability = "untracked" | "unknown" | "pending" | "processing" | "partial" | "available" | "removed" | "deleted";
+export type RequestState = "pending" | "approved" | "declined" | "failed" | "completed" | "unknown";
+/** Exact TMDB match in the Plex catalog; `unknown` is never treated as absent. */
+export type Presence = "inLibrary" | "absent" | "unknown";
+export type RequestTitle = {
+  mediaType: MediaType;
+  id: number;
+  title: string;
+  year: string | null;
+  overview: string | null;
+  poster: string | null;
+  backdrop: string | null;
+  availability: Availability;
+  request: RequestState | null;
+  presence: Presence;
+  libraryKey: string | null;
+};
+export type TitleRow = { items: RequestTitle[]; error?: Failure };
+export type Discover = { trending: TitleRow; popular: TitleRow; requests: TitleRow };
+export type RequestSeason = {
+  number: number;
+  name: string;
+  episodes: number | null;
+  availability: Availability;
+  request: RequestState | null;
+  requestable: boolean;
+};
+export type CastMember = { name: string; character: string | null; photo: string | null };
+export type RequestDetail = RequestTitle & {
+  tagline: string | null;
+  genres: string[];
+  runtime: number | null;
+  cast: CastMember[];
+  seasons: RequestSeason[];
+  requestable: boolean;
+};
+export type Quota = { days: number | null; limit: number | null; used: number | null; remaining: number | null; restricted: boolean };
+export type TitlePage = { detail: RequestDetail; similar: RequestTitle[]; quota: Quota | null };
+export type SeerrSnapshot = { endpoint: string | null; secure: boolean; connected: boolean; user: string | null; version: string | null };
+export type Outcome = { kind: "created"; state: RequestState } | { kind: "nothingToRequest" };
+
 /** Error from the Rust side: `code` selects the translation, `message` is the English fallback. */
 export type Failure = { code: string; message: string; status?: number };
 

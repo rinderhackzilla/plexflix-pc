@@ -1,6 +1,6 @@
 // Pure helpers for media labels and artwork-driven colors. No imports with
 // runtime effects, so `npm test` runs them in Node without a WebView.
-import type { Item, Version } from "./api";
+import type { Availability, Item, Presence, RequestSeason, RequestState, Version } from "./api";
 
 /** Resolution label as Plexflix shows it on badges: 4K, 1080p, 720p, SD. */
 export function resolutionLabel(version: Pick<Version, "videoResolution" | "height">): string | null {
@@ -147,4 +147,41 @@ export function exactMatch<T extends { title: string; type: string }>(items: T[]
   const wanted = fold(query);
   if (!wanted) return null;
   return items.find((item) => item.type !== "episode" && fold(item.title) === wanted) ?? null;
+}
+
+/** What a Requests title shows: available in Plex, a request in progress, or nothing (requestable). */
+export type RequestBadge = "available" | "partial" | "pending" | "approved" | "processing" | "declined" | "failed" | null;
+
+/**
+ * The status of a Seerr title as one badge. Availability on the server wins,
+ * then the newest request, then what Seerr tracks without a request. An exact
+ * Plex match counts as available; an unknown match is never treated as absent.
+ */
+export function requestBadge(title: { availability: Availability; request: RequestState | null; presence: Presence }): RequestBadge {
+  if (title.availability === "available") return "available";
+  if (title.availability === "partial") return "partial";
+  if (title.presence === "inLibrary") return "available";
+  switch (title.request) {
+    case "pending": return "pending";
+    case "approved": return "approved";
+    case "failed": return "failed";
+    case "declined": return "declined";
+    default: break;
+  }
+  if (title.availability === "processing") return "processing";
+  if (title.availability === "pending") return "pending";
+  return null;
+}
+
+/** Season numbers that can still be requested, in Seerr's order. */
+export function requestableSeasons(seasons: RequestSeason[]): number[] {
+  return seasons.filter((season) => season.requestable).map((season) => season.number);
+}
+
+/** Toggles one season in a selection, keeping only requestable seasons, sorted. */
+export function toggleSeason(selected: number[], number: number, seasons: RequestSeason[]): number[] {
+  const allowed = new Set(requestableSeasons(seasons));
+  if (!allowed.has(number)) return selected.filter((value) => allowed.has(value));
+  const next = selected.includes(number) ? selected.filter((value) => value !== number) : [...selected, number];
+  return [...new Set(next)].filter((value) => allowed.has(value)).sort((a, b) => a - b);
 }

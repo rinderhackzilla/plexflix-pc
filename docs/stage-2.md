@@ -32,7 +32,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 | PF-09 | Person page with credits from the libraries done. Biography (Seerr) and trailers open. |
 | PF-10 | Done; live check S4. |
 | PF-11 | Plex part with best match and keyboard flow done. Suggested start rows and Seerr results open (Stage 4). |
-| PF-12–PF-14, PF-19 | Stage 4. Prepared: endpoint classification for Seerr in Settings (ADR-006), TMDB ids read from the PMS GUIDs, and the exact TMDB/media-type matching with confirmed absence only for a complete catalog (`matching.rs`, tested). The Seerr client and sessions are not started. |
+| PF-12–PF-14, PF-19 | Continued in [Stage 4](stage-4.md): Seerr connection under ADR-006, Discover, Requests search row, request page and TMDB artwork. |
 | PF-15–PF-17 | Stage 3, after ADR-007. |
 | PF-18 | Settings sections, language and connection check done. Further settings follow with playback and Stage 4. |
 

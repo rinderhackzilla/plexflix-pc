@@ -500,6 +500,39 @@ pub(crate) async fn search(plex: &Plex, connection: &Connection, query: &str) ->
     Ok(video_hubs(list))
 }
 
+/// One page of a movie or series library with the external ids of each
+/// item, for exact matching against Requests titles.
+pub(crate) async fn section_identities(
+    plex: &Plex,
+    connection: &Connection,
+    section: &str,
+    start: u64,
+) -> Result<Page> {
+    let mut url = endpoint(
+        connection,
+        &["library", "sections", identifier(section)?, "all"],
+    );
+    url.query_pairs_mut().append_pair("includeGuids", "1");
+    paginate(&mut url, start, 200);
+    Ok(page(get(plex, connection, url).await?, start))
+}
+
+/// Plex Discover trending (`discover.provider.plex.tv/hubs/promoted`), as the
+/// Android app reads it. Plex does not document this answer; it is read as
+/// the usual Plex hub container and anything else is an invalid response.
+pub(crate) async fn discover_promoted(plex: &Plex, token: &str) -> Result<Vec<Hub>> {
+    let response = send(
+        plex.request(
+            Method::GET,
+            "https://discover.provider.plex.tv/hubs/promoted",
+        )
+        .header("X-Plex-Token", token),
+    )
+    .await?;
+    let envelope: Envelope<HubList> = decode(response).await?;
+    Ok(video_hubs(envelope.media_container))
+}
+
 /// Hubs with their video items; hubs left empty are dropped.
 fn video_hubs(list: HubList) -> Vec<Hub> {
     list.hub
@@ -687,7 +720,10 @@ pub(crate) fn artwork_source(path: &str) -> Option<&str> {
     }
     let url = Url::parse(path).ok()?;
     let host = url.host_str()?;
-    (url.scheme() == "https" && (host == "plex.tv" || host.ends_with(".plex.tv"))).then_some(path)
+    // Plex's own image hosts, and TMDB artwork that Seerr titles reference.
+    let known = host == "plex.tv" || host.ends_with(".plex.tv") || host == "image.tmdb.org";
+    (url.scheme() == "https" && url.username().is_empty() && url.port().is_none() && known)
+        .then_some(path)
 }
 
 pub(crate) struct Artwork {
@@ -831,13 +867,17 @@ mod tests {
     }
 
     #[test]
-    fn artwork_only_from_the_pms_or_plex() {
+    fn artwork_only_from_the_pms_plex_or_tmdb() {
         assert!(artwork_source("/library/metadata/101/thumb/1700000000").is_some());
         assert!(artwork_source("https://metadata-static.plex.tv/people/5001.jpg").is_some());
+        assert!(artwork_source("https://image.tmdb.org/t/p/w500/poster.jpg").is_some());
         for value in [
             "//evil.example/a.jpg",
             "http://metadata-static.plex.tv/a.jpg",
             "https://plex.tv.evil.example/a.jpg",
+            "https://image.tmdb.org.evil.example/a.jpg",
+            "https://image.tmdb.org:8443/a.jpg",
+            "https://user@image.tmdb.org/a.jpg",
             "/library/../../etc/passwd",
             "file:///C:/Windows/win.ini",
         ] {

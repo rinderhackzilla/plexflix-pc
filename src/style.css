@@ -313,3 +313,21 @@ button.person:hover img, button.person:focus-visible img { transform: scale(1.05
 
 /* Large libraries: the WebView skips layout and paint of cards outside the viewport. */
 .grid > .card-item { content-visibility: auto; contain-intrinsic-size: auto 176px auto 300px; }
+
+/* Requests (Seerr): status on posters and on the request page, season choice. */
+.request-badge { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 16px); padding: 3px 8px; border-radius: 6px; background: #000c; font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px #0008; }
+.request-badge.available, .request-status.available { background: #1d8a5aee; }
+.request-badge.partial, .request-status.partial { background: #2f6f8fee; }
+.request-badge.pending, .request-badge.approved, .request-badge.processing,
+.request-status.pending, .request-status.approved, .request-status.processing { background: #8a5a12ee; }
+.request-badge.declined, .request-badge.failed, .request-status.declined, .request-status.failed { background: #9b2342ee; }
+.request-status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; margin: 4px 0 8px; }
+.request-confirm { max-width: 520px; }
+.request-confirm .actions { margin: 4px 0 0; }
+.request-seasons { margin-top: 28px; max-width: 720px; }
+.request-seasons ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.request-seasons li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 10px; background: #ffffff08; }
+.request-seasons li .request-status { margin: 0; }
+.request-seasons .check small { margin-left: 4px; }
+.request-seasons .check.disabled { opacity: .6; }
+.season-all { margin-bottom: 10px; }

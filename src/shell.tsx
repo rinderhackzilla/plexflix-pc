@@ -1,9 +1,9 @@
 import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Assessment, type Failure, type Item, type Snapshot, artwork, asFailure, call, playable, watched } from "./api";
+import { type Assessment, type Failure, type Item, type MediaType, type SeerrSnapshot, type Snapshot, artwork, asFailure, call, playable, watched } from "./api";
 import { type Language, describe, useI18n } from "./i18n";
 import { setAmbient } from "./chromatic";
 import { gridStep, versionLabels } from "./media";
-import { CollectionView, DetailsView, DiscoverView, HomeView, LibraryView, PersonView, SearchView } from "./views";
+import { CollectionView, DetailsView, DiscoverView, HomeView, LibraryView, PersonView, RequestView, SearchView } from "./views";
 
 export type SettingsSection = "account" | "connections" | "player" | "theme" | "about";
 
@@ -14,6 +14,7 @@ export type View =
   | { name: "collection"; key: string; title: string }
   | { name: "details"; key: string }
   | { name: "person"; id: string; title: string; thumb: string | null }
+  | { name: "request"; mediaType: MediaType; id: number; title: string }
   | { name: "search"; query?: string }
   | { name: "settings"; section?: SettingsSection };
 
@@ -270,6 +271,7 @@ export function Shell(props: {
         {view.name === "collection" && <CollectionView context={context} collection={view.key} title={view.title} />}
         {view.name === "details" && <DetailsView context={context} itemKey={view.key} onAction={act} />}
         {view.name === "person" && <PersonView context={context} id={view.id} title={view.title} thumb={view.thumb} />}
+        {view.name === "request" && <RequestView context={context} mediaType={view.mediaType} id={view.id} title={view.title} />}
         {view.name === "search" && <SearchView context={context} />}
         {view.name === "settings" && <Settings {...props} initial={view.section} ready={ready} />}
       </div>
@@ -279,31 +281,71 @@ export function Shell(props: {
   </div>;
 }
 
+/** Connects Seerr or Jellyseerr: the address check of ADR-006, then a Plex sign-in for this profile. */
 function RequestsSettings() {
   const { t } = useI18n();
+  const [status, setStatus] = useState<SeerrSnapshot | null>(null);
   const [address, setAddress] = useState("");
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Failure | null>(null);
+  useEffect(() => {
+    let active = true;
+    call<SeerrSnapshot>("seerr_status").then((value) => { if (active) setStatus(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   async function check() {
     setConfirmed(false);
+    setError(null);
     setAssessment(await call<Assessment>("seerr_endpoint", { url: address }));
   }
+  async function connect() {
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await call<SeerrSnapshot>("seerr_connect", { url: address, confirm: assessment?.kind === "privateHttp" && confirmed }));
+      setAddress("");
+      setAssessment(null);
+      setConfirmed(false);
+    } catch (failure) {
+      setError(asFailure(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function disconnect() {
+    setBusy(true);
+    setError(null);
+    try { setStatus(await call<SeerrSnapshot>("seerr_disconnect")); } catch (failure) { setError(asFailure(failure)); } finally { setBusy(false); }
+  }
+  const ready = assessment?.kind === "secure" || (assessment?.kind === "privateHttp" && confirmed);
   return <section className="settings-group">
     <h2>{t("settings.requests")}</h2>
-    <form onSubmit={(event) => { event.preventDefault(); void check(); }}>
-      <label htmlFor="seerr">{t("settings.requestsUrl")}</label>
-      <input id="seerr" type="url" inputMode="url" spellCheck={false} autoComplete="off" value={address}
-        placeholder="https://requests.example.com" onChange={(event) => { setAddress(event.target.value); setAssessment(null); }} />
-      <button className="quiet" type="submit" disabled={!address.trim()}>{t("settings.requestsCheck")}</button>
-    </form>
-    {assessment?.kind === "secure" && <p className="state ok">{t("settings.requestsSecure")} <code>{assessment.endpoint}</code></p>}
-    {assessment?.kind === "privateHttp" && <div className="state warn" role="alert">
-      <p>{t("settings.requestsHttp")} <code>{assessment.endpoint}</code></p>
-      {assessment.resolves && <p>{t("settings.requestsHttpHost")}</p>}
-      <label className="check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{t("settings.requestsConfirm")}</label>
-    </div>}
-    {assessment?.kind === "rejected" && <p className="state error" role="alert">{t(`settings.requestsReject.${assessment.reason}`)}</p>}
-    <p className="muted small">{t("settings.requestsPending")}</p>
+    {status?.endpoint ? <div className={status.secure ? "state ok" : "state warn"} role="status">
+      <p>{status.connected && status.user
+        ? t("settings.requestsConnected", { endpoint: status.endpoint, user: status.user })
+        : t("settings.requestsConfigured", { endpoint: status.endpoint })}</p>
+      {status.version && <p className="muted small">{t("settings.requestsVersion", { version: status.version })}</p>}
+      <button className="quiet" disabled={busy} onClick={() => void disconnect()}>{t("settings.requestsDisconnect")}</button>
+    </div> : <>
+      <form onSubmit={(event) => { event.preventDefault(); void (ready ? connect() : check()); }}>
+        <label htmlFor="seerr">{t("settings.requestsUrl")}</label>
+        <input id="seerr" type="url" inputMode="url" spellCheck={false} autoComplete="off" value={address} disabled={busy}
+          placeholder="https://requests.example.com" onChange={(event) => { setAddress(event.target.value); setAssessment(null); setError(null); }} />
+        <button className="quiet" type="button" disabled={!address.trim() || busy} onClick={() => void check()}>{t("settings.requestsCheck")}</button>
+        <button type="submit" disabled={!ready || busy}>{busy ? t("settings.requestsConnecting") : t("settings.requestsConnect")}</button>
+      </form>
+      {assessment?.kind === "secure" && <p className="state ok">{t("settings.requestsSecure")} <code>{assessment.endpoint}</code></p>}
+      {assessment?.kind === "privateHttp" && <div className="state warn" role="alert">
+        <p>{t("settings.requestsHttp")} <code>{assessment.endpoint}</code></p>
+        {assessment.resolves && <p>{t("settings.requestsHttpHost")}</p>}
+        <label className="check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{t("settings.requestsConfirm")}</label>
+      </div>}
+      {assessment?.kind === "rejected" && <p className="state error" role="alert">{t(`settings.requestsReject.${assessment.reason}`)}</p>}
+    </>}
+    {error && <p className="state error" role="alert">{describe(t, error)}</p>}
+    <p className="muted small">{t("settings.requestsSession")}</p>
   </section>;
 }
 

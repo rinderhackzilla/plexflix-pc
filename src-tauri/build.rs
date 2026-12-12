@@ -24,6 +24,14 @@ fn main() {
             "library_hubs",
             "person",
             "seerr_endpoint",
+            "seerr_status",
+            "seerr_connect",
+            "seerr_disconnect",
+            "seerr_discover",
+            "seerr_title",
+            "seerr_request",
+            "seerr_search",
+            "plex_trending",
         ]),
     ))
     .expect("configure Tauri");

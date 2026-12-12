@@ -1,5 +1,8 @@
 use crate::{
-    app::{App, Attempt, Credits, Details, Filters, Home, Result, Snapshot, failure},
+    app::{
+        App, Attempt, Credits, Details, Discover, Filters, Home, Outcome, Result, SeerrSnapshot,
+        Snapshot, TitlePage, failure,
+    },
     catalog::{Browse, Hub, Page},
     plex::SignInMethod,
     seerr,
@@ -144,6 +147,62 @@ fn seerr_endpoint(url: String) -> seerr::Assessment {
     seerr::assess(&url)
 }
 
+#[tauri::command]
+fn seerr_status(app: State<'_, App>) -> SeerrSnapshot {
+    app.seerr_snapshot()
+}
+
+/// Tests the address, then signs in to Requests with the active Plex profile.
+/// `confirm` is the owner's confirmation of an unencrypted private endpoint.
+#[tauri::command]
+async fn seerr_connect(app: State<'_, App>, url: String, confirm: bool) -> Result<SeerrSnapshot> {
+    app.seerr_connect(url, confirm).await
+}
+
+#[tauri::command]
+async fn seerr_disconnect(app: State<'_, App>) -> Result<SeerrSnapshot> {
+    app.seerr_disconnect().await
+}
+
+#[tauri::command]
+async fn seerr_discover(app: State<'_, App>, language: String) -> Result<Discover> {
+    app.seerr_discover(language).await
+}
+
+#[tauri::command]
+async fn seerr_title(
+    app: State<'_, App>,
+    media_type: String,
+    id: u64,
+    language: String,
+) -> Result<TitlePage> {
+    app.seerr_title(media_type, id, language).await
+}
+
+#[tauri::command]
+async fn seerr_request(
+    app: State<'_, App>,
+    media_type: String,
+    id: u64,
+    seasons: Vec<u32>,
+) -> Result<Outcome> {
+    app.seerr_request(media_type, id, seasons).await
+}
+
+#[tauri::command]
+async fn seerr_search(
+    app: State<'_, App>,
+    query: String,
+    language: String,
+) -> Result<Vec<crate::seerr::Title>> {
+    app.seerr_search(query, language).await
+}
+
+#[tauri::command]
+async fn plex_trending(app: State<'_, App>) -> Result<Vec<Hub>> {
+    app.plex_trending().await
+}
+
 /// Serves artwork to the WebView as `http://art.localhost/{width}x{height}{source}`.
 /// The PMS credential never reaches the WebView.
 fn artwork_response(
@@ -211,7 +270,15 @@ pub(crate) fn run() {
             remove_from_continue_watching,
             library_hubs,
             person,
-            seerr_endpoint
+            seerr_endpoint,
+            seerr_status,
+            seerr_connect,
+            seerr_disconnect,
+            seerr_discover,
+            seerr_title,
+            seerr_request,
+            seerr_search,
+            plex_trending
         ])
         .run(tauri::generate_context!())
         .expect("run Plexflix");

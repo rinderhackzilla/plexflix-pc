@@ -1,0 +1,739 @@
+//! Requests (Seerr/Jellyseerr) and trending for the app session: connection,
+//! Plex sign-in, Discover rows, title pages, requests and Plex Discover.
+//!
+//! The Seerr connection lives in memory for the running app. Each Seerr
+//! session belongs to the Plex profile that signed in; another profile or
+//! server signs in again with its own credential.
+
+use std::{future::Future, sync::Arc, time::Instant};
+
+use futures_util::future::{join, join_all, join3};
+use reqwest::Url;
+use serde::Serialize;
+use zeroize::Zeroizing;
+
+use super::{App, Failure, Result, failure, plex_failure, with_status};
+use crate::{
+    catalog::{self, Hub},
+    matching::{CatalogIndex, MediaKind, Presence},
+    seerr::{self, Assessment, Client, Detail, Quota, RequestState, Submitted, Title},
+};
+
+/// How long an exact-match index of the Plex catalog is reused.
+const IDENTITIES_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// Upper bound of catalog pages read for matching (200 items each).
+const IDENTITY_PAGES: u64 = 150;
+/// Entries of the request list shown on Discover; each needs a title lookup.
+const REQUEST_ROW: u32 = 20;
+
+#[derive(Default)]
+pub(super) struct SeerrState {
+    endpoint: Option<Url>,
+    /// The private HTTP endpoint confirmed after the cleartext warning.
+    consent: Option<Url>,
+    version: Option<String>,
+    session: Option<SeerrSession>,
+}
+
+struct SeerrSession {
+    cookie: Arc<Zeroizing<String>>,
+    user: seerr::User,
+    generation: u64,
+}
+
+pub(super) struct Identities {
+    generation: u64,
+    read_at: Instant,
+    index: Arc<CatalogIndex>,
+}
+
+#[derive(Clone)]
+struct Call {
+    client: Arc<Client>,
+    cookie: Arc<Zeroizing<String>>,
+    user: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SeerrSnapshot {
+    endpoint: Option<String>,
+    secure: bool,
+    connected: bool,
+    user: Option<String>,
+    version: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TitleRow {
+    items: Vec<Title>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Failure>,
+}
+
+impl From<Result<Vec<Title>>> for TitleRow {
+    fn from(result: Result<Vec<Title>>) -> Self {
+        match result {
+            Ok(items) => Self { items, error: None },
+            Err(error) => Self {
+                items: Vec::new(),
+                error: Some(error),
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct Discover {
+    trending: TitleRow,
+    popular: TitleRow,
+    requests: TitleRow,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TitlePage {
+    detail: Detail,
+    similar: Vec<Title>,
+    quota: Option<Quota>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub(crate) enum Outcome {
+    Created { state: RequestState },
+    NothingToRequest,
+}
+
+/// Errors of requests to the configured Seerr endpoint.
+pub(super) fn seerr_failure(error: seerr::Error) -> Failure {
+    match error {
+        seerr::Error::Invalid => failure("seerrInvalid"),
+        seerr::Error::Confirm => failure("seerrConfirm"),
+        seerr::Error::Policy => failure("seerrPolicy"),
+        seerr::Error::Unreachable => failure("seerrUnreachable"),
+        seerr::Error::Redirect => failure("seerrRedirect"),
+        seerr::Error::Unauthorized => failure("seerrDeclined"),
+        seerr::Error::Forbidden => failure("seerrForbidden"),
+        seerr::Error::NotFound => failure("seerrMissing"),
+        seerr::Error::Conflict => failure("seerrDuplicate"),
+        seerr::Error::Malformed => failure("seerrMalformed"),
+        seerr::Error::Status(status) => with_status(
+            "seerrStatus",
+            format!("Requests rejected the call (HTTP {status})."),
+            status,
+        ),
+    }
+}
+
+/// Content language for Seerr: the app's own language.
+fn content_language(value: &str) -> &'static str {
+    if value == "de" { "de" } else { "en" }
+}
+
+fn place(titles: &mut [Title], index: &CatalogIndex) {
+    for title in titles {
+        let (presence, key) = presence(index, title.kind, title.id);
+        title.presence = presence;
+        title.library_key = key;
+    }
+}
+
+fn presence(index: &CatalogIndex, kind: MediaKind, id: u64) -> (&'static str, Option<String>) {
+    match index.lookup(kind, Some(id)) {
+        Presence::InLibrary(key) => ("inLibrary", Some(key)),
+        Presence::Absent => ("absent", None),
+        Presence::Unknown => ("unknown", None),
+    }
+}
+
+impl App {
+    fn seerr_state(&self) -> std::sync::MutexGuard<'_, SeerrState> {
+        self.seerr
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The active Plex credential: the switched profile's, else the account's.
+    fn plex_credential(&self) -> Result<(Zeroizing<String>, u64)> {
+        let session = self.state();
+        if session.active_profile.is_none() {
+            return Err(failure("selectProfile"));
+        }
+        let token = session
+            .profile_token
+            .clone()
+            .or_else(|| session.token.clone())
+            .ok_or_else(|| failure("signedOut"))?;
+        Ok((token, session.generation))
+    }
+
+    fn seerr_client(&self) -> Result<Arc<Client>> {
+        let state = self.seerr_state();
+        let endpoint = state
+            .endpoint
+            .as_ref()
+            .ok_or_else(|| failure("seerrNotConfigured"))?;
+        Client::new(endpoint, state.consent.as_ref(), self.resolve.clone())
+            .map(Arc::new)
+            .map_err(seerr_failure)
+    }
+
+    fn current_session(&self, generation: u64) -> Option<(Arc<Zeroizing<String>>, u64)> {
+        self.seerr_state()
+            .session
+            .as_ref()
+            .filter(|session| session.generation == generation)
+            .map(|session| (session.cookie.clone(), session.user.id))
+    }
+
+    /// A Seerr session for this profile, signing in with Plex when needed.
+    async fn seerr_call(&self, generation: u64) -> Result<Call> {
+        let client = self.seerr_client()?;
+        if let Some((cookie, user)) = self.current_session(generation) {
+            return Ok(Call {
+                client,
+                cookie,
+                user,
+            });
+        }
+        let _flow = self.seerr_flow.lock().await;
+        if let Some((cookie, user)) = self.current_session(generation) {
+            return Ok(Call {
+                client,
+                cookie,
+                user,
+            });
+        }
+        let (token, current) = self.plex_credential()?;
+        if current != generation {
+            return Err(failure("profileChanged"));
+        }
+        let (cookie, user) = client.sign_in(&token).await.map_err(seerr_failure)?;
+        let cookie = Arc::new(cookie);
+        let mut state = self.seerr_state();
+        // The endpoint was replaced or forgotten while signing in.
+        if state.endpoint.as_ref() != Some(client.endpoint()) {
+            return Err(failure("seerrNotConfigured"));
+        }
+        let id = user.id;
+        state.session = Some(SeerrSession {
+            cookie: cookie.clone(),
+            user,
+            generation,
+        });
+        Ok(Call {
+            client,
+            cookie,
+            user: id,
+        })
+    }
+
+    fn drop_seerr_session(&self, generation: u64) {
+        let mut state = self.seerr_state();
+        if state
+            .session
+            .as_ref()
+            .is_some_and(|session| session.generation == generation)
+        {
+            state.session = None;
+        }
+    }
+
+    /// Runs a Seerr call. An expired session signs in again once; results of
+    /// a profile or server that is no longer active are discarded.
+    async fn with_seerr<T, F, Fut>(&self, call: F) -> Result<T>
+    where
+        F: Fn(Call) -> Fut,
+        Fut: Future<Output = seerr::Result<T>>,
+    {
+        let generation = self.state().generation;
+        let result = match call(self.seerr_call(generation).await?).await {
+            Err(seerr::Error::Unauthorized) => {
+                self.drop_seerr_session(generation);
+                call(self.seerr_call(generation).await?).await
+            }
+            result => result,
+        };
+        if self.state().generation != generation {
+            return Err(failure("profileChanged"));
+        }
+        result.map_err(seerr_failure)
+    }
+
+    pub(crate) fn seerr_snapshot(&self) -> SeerrSnapshot {
+        let generation = self.state().generation;
+        let state = self.seerr_state();
+        let session = state
+            .session
+            .as_ref()
+            .filter(|session| session.generation == generation);
+        SeerrSnapshot {
+            endpoint: state.endpoint.as_ref().map(|url| url.as_str().to_owned()),
+            secure: state
+                .endpoint
+                .as_ref()
+                .is_some_and(|url| url.scheme() == "https"),
+            connected: session.is_some(),
+            user: session.map(|session| session.user.name.clone()),
+            version: state.version.clone(),
+        }
+    }
+
+    /// Tests the endpoint without credentials, signs in with Plex and checks
+    /// the session. The endpoint is kept only when all three succeed. Private HTTP needs `confirm`
+    /// for this exact endpoint, every time it is connected.
+    pub(crate) async fn seerr_connect(
+        &self,
+        address: String,
+        confirm: bool,
+    ) -> Result<SeerrSnapshot> {
+        let parse = |endpoint: String| Url::parse(&endpoint).map_err(|_| failure("seerrInvalid"));
+        let (endpoint, consent) = match seerr::assess(&address) {
+            Assessment::Secure { endpoint } => (parse(endpoint)?, None),
+            Assessment::PrivateHttp { endpoint, .. } if confirm => {
+                let endpoint = parse(endpoint)?;
+                (endpoint.clone(), Some(endpoint))
+            }
+            Assessment::PrivateHttp { .. } => return Err(failure("seerrConfirm")),
+            Assessment::Rejected { .. } => return Err(failure("seerrInvalid")),
+        };
+        let client = Client::new(&endpoint, consent.as_ref(), self.resolve.clone())
+            .map_err(seerr_failure)?;
+        let version = client.status().await.map_err(seerr_failure)?;
+        let _flow = self.seerr_flow.lock().await;
+        let (token, generation) = self.plex_credential()?;
+        let (cookie, _) = client.sign_in(&token).await.map_err(seerr_failure)?;
+        // The session counts only once Seerr accepts its cookie.
+        let user = client.me(&cookie).await.map_err(seerr_failure)?;
+        if self.state().generation != generation {
+            return Err(failure("profileChanged"));
+        }
+        *self.seerr_state() = SeerrState {
+            endpoint: Some(client.endpoint().clone()),
+            consent: consent.map(|_| client.endpoint().clone()),
+            version: Some(version),
+            session: Some(SeerrSession {
+                cookie: Arc::new(cookie),
+                user,
+                generation,
+            }),
+        };
+        Ok(self.seerr_snapshot())
+    }
+
+    /// Ends the Seerr session and forgets the endpoint and its confirmation.
+    pub(crate) async fn seerr_disconnect(&self) -> Result<SeerrSnapshot> {
+        let _flow = self.seerr_flow.lock().await;
+        let client = self.seerr_client().ok();
+        let state = std::mem::take(&mut *self.seerr_state());
+        if let (Some(client), Some(session)) = (client, state.session) {
+            // Best effort: the endpoint is forgotten either way.
+            let _ = client.sign_out(&session.cookie).await;
+        }
+        Ok(self.seerr_snapshot())
+    }
+
+    /// Forgets the Seerr connection when the Plex account signs out.
+    pub(super) fn forget_seerr(&self) {
+        *self.seerr_state() = SeerrState::default();
+    }
+
+    /// Exact-match index of the movie and series libraries (PF-13). Absence
+    /// is confirmed only when every page of every library was read.
+    async fn identities(&self) -> Arc<CatalogIndex> {
+        let mut cache = self.identities.lock().await;
+        let generation = self.state().generation;
+        if let Some(cached) = cache.as_ref()
+            && cached.generation == generation
+            && cached.read_at.elapsed() < IDENTITIES_FOR
+        {
+            return cached.index.clone();
+        }
+        let sections: Vec<String> = self
+            .state()
+            .libraries
+            .iter()
+            .filter(|library| matches!(library.kind.as_str(), "movie" | "show"))
+            .map(|library| library.id.clone())
+            .collect();
+        let mut items = Vec::new();
+        let mut complete = self.state().connection.is_some();
+        let mut pages = 0;
+        'sections: for section in &sections {
+            let mut start = 0;
+            loop {
+                pages += 1;
+                if pages > IDENTITY_PAGES {
+                    complete = false;
+                    break 'sections;
+                }
+                let section = section.as_str();
+                let page = match self
+                    .with_server(move |connection| async move {
+                        catalog::section_identities(&self.plex, &connection, section, start).await
+                    })
+                    .await
+                {
+                    Ok(page) => page,
+                    Err(_) => {
+                        complete = false;
+                        break;
+                    }
+                };
+                let read = page.items.len() as u64;
+                items.extend(page.items);
+                start += read;
+                match page.total {
+                    Some(total) if start >= total => break,
+                    Some(_) if read == 0 => {
+                        complete = false;
+                        break;
+                    }
+                    None if read < 200 => break,
+                    _ => {}
+                }
+            }
+        }
+        let index = Arc::new(CatalogIndex::new(&items, complete));
+        if self.state().generation == generation {
+            *cache = Some(Identities {
+                generation,
+                read_at: Instant::now(),
+                index: index.clone(),
+            });
+        }
+        index
+    }
+
+    /// The newest requests with their titles. Entries whose title cannot be
+    /// read are left out; the row fails only when nothing could be read.
+    async fn request_row(&self, language: &'static str) -> Result<Vec<Title>> {
+        let requests = self
+            .with_seerr(move |call| async move {
+                call.client.requests(&call.cookie, REQUEST_ROW, 0).await
+            })
+            .await?;
+        let mut seen = std::collections::HashSet::new();
+        let requests: Vec<_> = requests
+            .into_iter()
+            .filter(|request| seen.insert((request.kind, request.tmdb_id)))
+            .collect();
+        let lookups = join_all(requests.iter().map(|request| {
+            let (kind, id) = (request.kind, request.tmdb_id);
+            self.with_seerr(move |call| async move {
+                call.client.detail(&call.cookie, kind, id, language).await
+            })
+        }))
+        .await;
+        let mut first_error = None;
+        let mut titles = Vec::new();
+        for (request, lookup) in requests.iter().zip(lookups) {
+            match lookup {
+                Ok(detail) => {
+                    let mut title = detail.title;
+                    title.request = Some(request.state);
+                    titles.push(title);
+                }
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        match first_error {
+            Some(error) if titles.is_empty() => Err(error),
+            _ => Ok(titles),
+        }
+    }
+
+    /// Discover: Seerr trending, popular films and the newest requests. Each
+    /// row fails on its own.
+    pub(crate) async fn seerr_discover(&self, language: String) -> Result<Discover> {
+        self.seerr_client()?;
+        let language = content_language(&language);
+        let ((trending, popular, requests), index) = join(
+            join3(
+                self.with_seerr(move |call| async move {
+                    call.client.trending(&call.cookie, language).await
+                }),
+                self.with_seerr(move |call| async move {
+                    call.client.popular_movies(&call.cookie, language).await
+                }),
+                self.request_row(language),
+            ),
+            self.identities(),
+        )
+        .await;
+        let mut rows = [trending, popular, requests];
+        for row in &rows {
+            if let Err(error) = row
+                && error.code == "profileChanged"
+            {
+                return Err(error.clone());
+            }
+        }
+        for titles in rows.iter_mut().flatten() {
+            place(titles, &index);
+        }
+        let [trending, popular, requests] = rows;
+        Ok(Discover {
+            trending: trending.into(),
+            popular: popular.into(),
+            requests: requests.into(),
+        })
+    }
+
+    /// A Requests title page with similar titles and the profile's quota.
+    pub(crate) async fn seerr_title(
+        &self,
+        media_type: String,
+        id: u64,
+        language: String,
+    ) -> Result<TitlePage> {
+        let kind = MediaKind::from_seerr(&media_type).ok_or_else(|| failure("invalidRequest"))?;
+        let language = content_language(&language);
+        let ((detail, similar, quota), index) = join(
+            join3(
+                self.with_seerr(move |call| async move {
+                    call.client.detail(&call.cookie, kind, id, language).await
+                }),
+                self.with_seerr(move |call| async move {
+                    call.client.similar(&call.cookie, kind, id, language).await
+                }),
+                self.with_seerr(move |call| async move {
+                    call.client.quota(&call.cookie, call.user, kind).await
+                }),
+            ),
+            self.identities(),
+        )
+        .await;
+        let mut detail = detail?;
+        let (presence, key) = presence(&index, kind, id);
+        detail.place(presence, key);
+        let mut similar = similar.unwrap_or_default();
+        place(&mut similar, &index);
+        Ok(TitlePage {
+            detail,
+            similar,
+            quota: quota.ok(),
+        })
+    }
+
+    /// Sends a request. A connection lost while sending leaves it unclear
+    /// whether Seerr received it; the caller reloads the title instead of
+    /// sending again.
+    pub(crate) async fn seerr_request(
+        &self,
+        media_type: String,
+        id: u64,
+        mut seasons: Vec<u32>,
+    ) -> Result<Outcome> {
+        let kind = MediaKind::from_seerr(&media_type).ok_or_else(|| failure("invalidRequest"))?;
+        seasons.sort_unstable();
+        seasons.dedup();
+        if kind == MediaKind::Movie && !seasons.is_empty() {
+            return Err(failure("invalidRequest"));
+        }
+        let seasons = &seasons;
+        match self
+            .with_seerr(move |call| async move {
+                call.client.request(&call.cookie, kind, id, seasons).await
+            })
+            .await
+        {
+            Ok(Submitted::Created(state)) => Ok(Outcome::Created { state }),
+            Ok(Submitted::NothingToRequest) => Ok(Outcome::NothingToRequest),
+            Err(error) if error.code == "seerrUnreachable" => Err(failure("seerrRequestUnclear")),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Requests titles for a search (films and series only).
+    pub(crate) async fn seerr_search(&self, query: String, language: String) -> Result<Vec<Title>> {
+        let query = query.trim().to_owned();
+        if query.is_empty() || query.chars().count() > 200 {
+            return Ok(Vec::new());
+        }
+        self.seerr_client()?;
+        let language = content_language(&language);
+        let query = &query;
+        let (titles, index) = join(
+            self.with_seerr(move |call| async move {
+                call.client.search(&call.cookie, query, language).await
+            }),
+            self.identities(),
+        )
+        .await;
+        let mut titles = titles?;
+        place(&mut titles, &index);
+        Ok(titles)
+    }
+
+    /// Plex Discover trending with the active Plex credential (PF-19).
+    pub(crate) async fn plex_trending(&self) -> Result<Vec<Hub>> {
+        let (token, generation) = self.plex_credential()?;
+        let hubs = catalog::discover_promoted(&self.plex, &token)
+            .await
+            .map_err(plex_failure)?;
+        if self.state().generation != generation {
+            return Err(failure("profileChanged"));
+        }
+        Ok(hubs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seerr::testing::{reply, serve};
+
+    fn fixture() -> (App, std::path::PathBuf) {
+        let folder =
+            std::env::temp_dir().join(format!("plexflix-requests-{}", uuid::Uuid::new_v4()));
+        let app = App::open(&folder).expect("open fixture");
+        {
+            let mut session = app.state();
+            session.token = Some(Zeroizing::new("account-credential".into()));
+            session.active_profile = Some("primary".into());
+        }
+        (app, folder)
+    }
+
+    fn remove(app: App, folder: std::path::PathBuf) {
+        drop(app);
+        std::fs::remove_file(folder.join("plexflix.db")).expect("remove fixture database");
+        std::fs::remove_dir(folder).expect("remove empty fixture directory");
+    }
+
+    fn signed_in() -> [String; 2] {
+        [
+            reply(
+                "200 OK",
+                &["Set-Cookie: connect.sid=first; Path=/; HttpOnly"],
+                r#"{"id":7,"displayName":"Joe"}"#,
+            ),
+            reply("200 OK", &[], r#"{"id":7,"displayName":"Joe"}"#),
+        ]
+    }
+
+    const FOUND: &str =
+        r#"{"page":1,"results":[{"id":603,"mediaType":"movie","title":"The Matrix"}]}"#;
+
+    #[test]
+    fn unencrypted_endpoints_need_confirmation_before_anything_is_sent() {
+        let mock = serve(vec![reply("200 OK", &[], r#"{"version":"1"}"#)]);
+        let (app, folder) = fixture();
+        tauri::async_runtime::block_on(async {
+            let address = format!("http://{}", mock.address);
+            let refused = app.seerr_connect(address, false).await;
+            assert_eq!(refused.err().map(|error| error.code), Some("seerrConfirm"));
+            let public = app.seerr_connect("http://8.8.8.8:5055".into(), true).await;
+            assert_eq!(public.err().map(|error| error.code), Some("seerrInvalid"));
+            assert!(!app.seerr_snapshot().connected);
+        });
+        assert!(mock.seen.lock().unwrap().is_empty());
+        remove(app, folder);
+    }
+
+    #[test]
+    fn connecting_signs_in_per_profile_and_renews_an_expired_session_once() {
+        let [signed, me] = signed_in();
+        let mock = serve(vec![
+            reply("200 OK", &[], r#"{"version":"2.7.3"}"#),
+            signed.clone(),
+            me,
+            reply("200 OK", &[], FOUND),
+            // Another profile signs in with its own credential.
+            signed.clone(),
+            reply("401 Unauthorized", &[], r#"{"message":"expired"}"#),
+            signed,
+            reply("200 OK", &[], FOUND),
+        ]);
+        let (app, folder) = fixture();
+        tauri::async_runtime::block_on(async {
+            let snapshot = app
+                .seerr_connect(format!("http://{}", mock.address), true)
+                .await
+                .unwrap();
+            assert!(snapshot.connected);
+            assert_eq!(snapshot.user.as_deref(), Some("Joe"));
+            assert_eq!(snapshot.version.as_deref(), Some("2.7.3"));
+            let found = app
+                .seerr_search("matrix".into(), "de".into())
+                .await
+                .unwrap();
+            assert_eq!((found[0].id, found[0].presence), (603, "unknown"));
+            {
+                let mut session = app.state();
+                session.generation += 1;
+                session.profile_token = Some(Zeroizing::new("profile-credential".into()));
+            }
+            assert!(!app.seerr_snapshot().connected);
+            let found = app
+                .seerr_search("matrix".into(), "de".into())
+                .await
+                .unwrap();
+            assert_eq!(found.len(), 1);
+            assert!(app.seerr_snapshot().connected);
+        });
+        let seen = mock.seen.lock().unwrap();
+        let lines: Vec<&str> = seen
+            .iter()
+            .map(|request| request.lines().next().unwrap())
+            .collect();
+        assert_eq!(lines.len(), 8);
+        assert!(lines[3].starts_with("GET /api/v1/search?query=matrix&page=1&language=de "));
+        assert!(seen[1].ends_with(r#"{"authToken":"account-credential"}"#));
+        assert!(seen[4].ends_with(r#"{"authToken":"profile-credential"}"#));
+        assert!(lines[6].starts_with("POST /api/v1/auth/plex "));
+        drop(seen);
+        app.forget_seerr();
+        assert_eq!(app.seerr_snapshot().endpoint, None);
+        remove(app, folder);
+    }
+
+    #[test]
+    fn a_lost_connection_while_requesting_is_reported_as_unclear() {
+        let [signed, me] = signed_in();
+        let mock = serve(vec![reply("200 OK", &[], r#"{"version":"1"}"#), signed, me]);
+        let (app, folder) = fixture();
+        tauri::async_runtime::block_on(async {
+            app.seerr_connect(format!("http://{}", mock.address), true)
+                .await
+                .unwrap();
+            // The server is gone now: the request cannot be confirmed.
+            let outcome = app.seerr_request("movie".into(), 603, Vec::new()).await;
+            assert_eq!(
+                outcome.err().map(|error| error.code),
+                Some("seerrRequestUnclear")
+            );
+            let invalid = app.seerr_request("movie".into(), 603, vec![1]).await;
+            assert_eq!(
+                invalid.err().map(|error| error.code),
+                Some("invalidRequest")
+            );
+            let person = app.seerr_title("person".into(), 1, "en".into()).await;
+            assert_eq!(person.err().map(|error| error.code), Some("invalidRequest"));
+        });
+        remove(app, folder);
+    }
+
+    #[test]
+    fn nothing_is_read_before_requests_are_connected() {
+        let (app, folder) = fixture();
+        tauri::async_runtime::block_on(async {
+            for result in [
+                app.seerr_discover("de".into()).await.err(),
+                app.seerr_search("x".into(), "de".into()).await.err(),
+            ] {
+                assert_eq!(result.map(|error| error.code), Some("seerrNotConfigured"));
+            }
+            assert!(
+                app.seerr_search("  ".into(), "de".into())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        });
+        remove(app, folder);
+    }
+}

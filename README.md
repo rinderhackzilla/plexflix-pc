@@ -15,6 +15,8 @@ The approved initial target is Windows 11 x64. Stage 1 uses Tauri 2, React and T
 - [Architecture decisions](docs/decisions.md)
 - [Stage 1 build, tests and open acceptance](docs/stage-1.md)
 - [Stage 1 acceptance report and remaining live checks](docs/stage-1-acceptance.md)
+- [Stage 2 catalog and desktop UI](docs/stage-2.md)
+- [Stage 4 requests and trending](docs/stage-4.md)
 - [Windows playback spike and decision proposal](docs/playback-spike.md)
 
 Stage 1 is in validation. The playback architecture requires a separate decision after reviewing the Windows spike. The Android reference uses `main` at `512cba7` and tracks the earlier `Joe/Lead-Dev` release snapshot at `ff4bc9a` for comparison. The installed 0.9.1 APK matches the local QA release binary by hash.

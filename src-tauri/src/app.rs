@@ -11,9 +11,14 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[path = "requests.rs"]
+mod requests;
+pub(crate) use requests::{Discover, Outcome, SeerrSnapshot, TitlePage};
+
 use crate::{
     catalog::{self, Artwork, Browse, Choice, Hub, Item, Page},
     plex::{self, Connection, Library, Pin, Plex, Profile, Server, SignInMethod},
+    seerr,
     storage::{self, Store},
 };
 
@@ -35,6 +40,12 @@ pub(crate) struct App {
     /// Serializes route recovery so parallel catalog reads probe once.
     recovery: Mutex<()>,
     artwork: StateLock<ArtworkCache>,
+    /// Requests connection; see `requests`.
+    seerr: StateLock<requests::SeerrState>,
+    /// Serializes Seerr sign-ins so parallel reads sign in once.
+    seerr_flow: Mutex<()>,
+    resolve: seerr::Resolve,
+    identities: Mutex<Option<requests::Identities>>,
 }
 
 #[derive(Default)]
@@ -139,6 +150,24 @@ pub(crate) fn failure(code: &'static str) -> Failure {
         "serverDeclined" => "Your Plex server declined access for this profile.",
         "serverMissing" => "This item is no longer on your Plex server.",
         "serverInvalid" => "Your Plex server returned an unexpected response.",
+        "seerrNotConfigured" => "Connect Requests in Settings first.",
+        "seerrInvalid" => "This Requests address cannot be used.",
+        "seerrConfirm" => "Confirm the unencrypted connection to this exact address first.",
+        "seerrPolicy" => {
+            "The Requests address must lead only to your private network for an unencrypted connection."
+        }
+        "seerrUnreachable" => "Could not reach Requests. Check the address and that it is running.",
+        "seerrRedirect" => "Requests redirected the connection. Enter the final address instead.",
+        "seerrDeclined" => "Requests declined the Plex sign-in for this profile.",
+        "seerrForbidden" => {
+            "Requests does not allow this for your account, or your quota is used up."
+        }
+        "seerrMissing" => "Requests does not know this title.",
+        "seerrDuplicate" => "This title has already been requested.",
+        "seerrMalformed" => "Requests returned an unexpected response.",
+        "seerrRequestUnclear" => {
+            "The connection was lost while sending. Check the status before requesting again."
+        }
         _ => "Something went wrong.",
     };
     Failure {
@@ -411,6 +440,10 @@ impl App {
             flow: Mutex::new(()),
             recovery: Mutex::new(()),
             artwork: StateLock::new(ArtworkCache::default()),
+            seerr: StateLock::new(requests::SeerrState::default()),
+            seerr_flow: Mutex::new(()),
+            resolve: seerr::system_resolver(),
+            identities: Mutex::new(None),
         })
     }
 
@@ -983,6 +1016,7 @@ impl App {
         self.blocking(|store| store.forget_remembered_profiles())
             .await?;
         self.save_token(None).await?;
+        self.forget_seerr();
         let mut session = self.state();
         session.reset();
         Ok(session.snapshot())
