@@ -4,7 +4,9 @@ import type { Failure } from "./api";
 export type Language = "de" | "en";
 
 const en = {
-  "app.opening": "Opening Plexflix…",
+  "app.opening": "Loading",
+  "app.slow": "Plexflix is taking unusually long to load.\nRestart and try again?",
+  "app.restart": "Restart",
   "signin.title": "Connect to Plex",
   "signin.text": "Sign in to choose a profile and open your Plex libraries.",
   "signin.browser": "Open Plex link page",
@@ -229,9 +231,7 @@ const en = {
   "request.state.completed": "completed",
   "request.state.unknown": "unknown",
   "search.requests": "Requests",
-  "settings.palette": "Palette",
-  "settings.paletteDefault": "Plexflix",
-  "settings.palettePending": "The other Android palettes follow once their values are read from the Android design system.",
+  "settings.palette": "Design theme (Velvet Gallery)",
   "settings.motion": "Animations follow the Windows setting for reduced motion.",
   "settings.version": "Version",
   "settings.parity": "The Windows version of the Plexflix Android app.",
@@ -240,7 +240,9 @@ const en = {
 type Key = keyof typeof en;
 
 const de: Record<Key, string> = {
-  "app.opening": "Plexflix wird geöffnet…",
+  "app.opening": "Wird geladen",
+  "app.slow": "Plexflix braucht ungewöhnlich lange zum Laden.\nNeu starten und noch einmal versuchen?",
+  "app.restart": "Neu starten",
   "signin.title": "Mit Plex verbinden",
   "signin.text": "Melde dich an, um ein Profil zu wählen und deine Plex-Bibliotheken zu öffnen.",
   "signin.browser": "Plex-Linkseite öffnen",
@@ -465,9 +467,7 @@ const de: Record<Key, string> = {
   "request.state.completed": "abgeschlossen",
   "request.state.unknown": "unbekannt",
   "search.requests": "Anfragen",
-  "settings.palette": "Farbpalette",
-  "settings.paletteDefault": "Plexflix",
-  "settings.palettePending": "Die weiteren Android-Paletten folgen, sobald ihre Werte aus dem Android-Designsystem übernommen sind.",
+  "settings.palette": "Design-Theme (Velvet Gallery)",
   "settings.motion": "Animationen folgen der Windows-Einstellung für reduzierte Bewegung.",
   "settings.version": "Version",
   "settings.parity": "Die Windows-Version der Plexflix-Android-App.",

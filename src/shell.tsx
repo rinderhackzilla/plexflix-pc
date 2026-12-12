@@ -3,6 +3,8 @@ import { type Assessment, type Failure, type Item, type MediaType, type SeerrSna
 import { type Language, describe, useI18n } from "./i18n";
 import { setAmbient } from "./chromatic";
 import { gridStep, versionLabels } from "./media";
+import { Wordmark } from "./brand";
+import { THEMES, applyTheme, storedTheme, themeSwatches } from "./theme";
 import { CollectionView, DetailsView, DiscoverView, HomeView, LibraryView, PersonView, RequestView, SearchView } from "./views";
 
 export type SettingsSection = "account" | "connections" | "player" | "theme" | "about";
@@ -240,7 +242,7 @@ export function Shell(props: {
   return <div className="shell" data-screen="shell">
     <div className="ambient" aria-hidden="true" />
     <nav className="sidebar" aria-label="Plexflix">
-      <strong className="brand wordmark">Plex<span>flix</span></strong>
+      <strong className="brand"><Wordmark /></strong>
       {nav("home", t("nav.home"), "home", { name: "home" })}
       {nav("discover", t("nav.discover"), "discover", { name: "discover" })}
       {nav("search", t("nav.search"), "search", { name: "search" })}
@@ -349,6 +351,33 @@ function RequestsSettings() {
   </section>;
 }
 
+/**
+ * The five Android theme presets (Settings > Theme on Android): a check mark on the chosen one, its name and two
+ * swatches (accent and elevated surface). A choice applies at once and is kept for the Windows user.
+ */
+function ThemeChoice() {
+  const { t, language } = useI18n();
+  const [chosen, setChosen] = useState(() => storedTheme().id);
+  return <>
+    <h3 className="settings-heading" id="theme-heading">{t("settings.palette")}</h3>
+    <ul className="theme-list" role="radiogroup" aria-labelledby="theme-heading">
+      {THEMES.map((theme) => {
+        const selected = theme.id === chosen;
+        return <li key={theme.id}>
+          <button className="theme-row" role="radio" aria-checked={selected} title={theme.description[language]} data-theme-id={theme.id}
+            onClick={() => { applyTheme(theme); setChosen(theme.id); }}>
+            <span className="theme-check" aria-hidden="true">{selected ? "✓" : ""}</span>
+            <span className="theme-name">{theme.name}</span>
+            <span className="theme-swatches" aria-hidden="true">
+              {themeSwatches(theme).map((colour) => <span key={colour} className="swatch" style={{ background: colour }} />)}
+            </span>
+          </button>
+        </li>;
+      })}
+    </ul>
+  </>;
+}
+
 function Settings(props: Parameters<typeof Shell>[0] & { initial?: SettingsSection; ready: () => void }) {
   const { t } = useI18n();
   const { session, ready } = props;
@@ -409,15 +438,13 @@ function Settings(props: Parameters<typeof Shell>[0] & { initial?: SettingsSecti
                 <option value="en">English</option>
               </select>
             </dd>
-            <dt>{t("settings.palette")}</dt>
-            <dd><span className="swatch" aria-hidden="true" />{t("settings.paletteDefault")}</dd>
           </dl>
-          <p className="muted small">{t("settings.palettePending")}</p>
+          <ThemeChoice />
           <p className="muted small">{t("settings.motion")}</p>
         </section>}
         {section === "about" && <section className="settings-group">
           <h2>{t("settings.about")}</h2>
-          <p><strong className="wordmark">Plex<span>flix</span></strong></p>
+          <p><strong className="wordmark"><Wordmark /></strong></p>
           <p>{t("settings.parity")}</p>
           <dl><dt>{t("settings.version")}</dt><dd>0.1.0</dd></dl>
         </section>}

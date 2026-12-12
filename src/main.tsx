@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Attempt, type Failure, type Profile, type Snapshot, asFailure, call } from "./api";
 import { I18n, type Language, describe, initialLanguage, translator, useI18n } from "./i18n";
+import { LoadingScreen, Wordmark } from "./brand";
 import { Shell } from "./shell";
+import { applyTheme, storedTheme } from "./theme";
 import "./style.css";
 
 /** Errors after which the session itself must be read again. */
@@ -197,20 +199,14 @@ function Plexflix() {
 
   if (!session) {
     return <I18n.Provider value={i18n}>
-      <main className="opening" data-screen="opening">
-        <div>
-          <strong className="wordmark">Plex<span>flix</span></strong>
-          <p role="status" className="muted">{t("app.opening")}</p>
-          {notice}
-        </div>
-      </main>
+      <LoadingScreen text={t("app.opening")}>{notice}</LoadingScreen>
     </I18n.Provider>;
   }
 
   return (
     <I18n.Provider value={i18n}>
       <header className="top">
-        <strong className="brand">Plex<span>flix</span></strong>
+        <strong className="brand"><Wordmark /></strong>
         {session?.signedIn && <button className="quiet" disabled={busy} onClick={() => sessionAction("sign_out")}>{t("settings.disconnect")}</button>}
       </header>
       <main className="center" data-screen={screen}>
@@ -286,4 +282,6 @@ function ServerChoice({ session, busy, onSession }: {
   </section>;
 }
 
+// The stored theme preset applies before the first paint, so nothing changes colour on start.
+applyTheme(storedTheme(), false);
 createRoot(document.getElementById("root")!).render(<Plexflix />);

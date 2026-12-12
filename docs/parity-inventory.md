@@ -4,7 +4,7 @@
 
 ## Evidence and limits
 
-- **Source.** Everything on the Android side comes from this repository's documents: the [source audit](android-reference.md), the [parity matrix](parity.md) and the [requirements](requirements-and-roadmap.md). The Android source (`C:/Users/juess/orca/workspaces/Plexflix/Lead-Dev`, snapshots `512cba70` and `ff4bc9a9`) was not reachable from the environment that wrote this list. Nothing here is taken from the Android code itself, and no Android detail was guessed.
+- **Source.** Since 2026-12-12 the Android source is in the repository under [`reference/`](../reference/REFERENCE.md) (snapshot `512cba7`, read only), and the [Android source analysis](android-analysis.md) records what is read from it. Rows marked *(source)* are checked against that code; the others still rest on this repository's documents: the [source audit](android-reference.md), the [parity matrix](parity.md) and the [requirements](requirements-and-roadmap.md). No Android detail was guessed.
 - **Not documented.** Where the documents name a feature but not its details (for example the names and colors of the five palettes, the exact Home row order or the recommendation ranking), the entry says so. Those details must be read from the Android source on the owner's PC before the row is accepted.
 - **Windows state.** "Complete" means implemented on branch `stage1-closeout` and covered by offline tests where the logic allows it. It does **not** mean accepted: no Windows build, WebView or PMS was available, so every entry still needs its live check ([Stage 1](stage-1-acceptance.md#remaining-live-checks), [Stage 2](stage-2.md#live-checks)).
 
@@ -20,7 +20,7 @@
 
 | Android screen (documented evidence) | Row | Windows state | Gap or blocker |
 | --- | --- | --- | --- |
-| Welcome and cinematic wordmark/loading (`OnboardingScreens`, `core:designsystem`) | PF-01, PF-04 | Partial | Opening screen shows the wordmark while the session loads. The Android loading animation itself is not documented. |
+| Welcome and cinematic wordmark/loading (`OnboardingScreens`, `core:designsystem`) | PF-01, PF-04 | Partial *(source)* | The Android loading screen is built: gradient, the original wordmark, spinner, "Wird geladen", and after 25 s the restart offer (on Windows a window reload). The welcome steps of onboarding are part of PF-12 and not built yet. |
 | Plex PIN/QR sign-in with countdown (`PlexConnectScreen`) | PF-01 | Complete | Stage 1 live checks L1–L2. |
 | Server choice and connection test (`PlexConnectionSelector`) | PF-02 | Complete | Single PMS opens by itself (ADR-008). Manual PMS entry is an open scope question in the matrix. |
 | Profile gate with avatars and PIN (`PlexHomeUserScreens`) | PF-03 | Complete | Protected and managed profiles need a matching profile on the owner's account. |
@@ -58,8 +58,8 @@
 | Trending sources Seerr and Plex Discover, Plex online metadata, TMDB artwork | PF-19 | Partial | Seerr first, Plex Discover as fallback (owner decision 2026-12-12) on Discover and the Home hero, and TMDB artwork through the `art` protocol are built and tested offline. The Plex Discover answer is unverified. Plex online metadata is not built. |
 | Playback, tracks, subtitles, timeline, skip and autoplay | PF-15–PF-17 | Blocked | ADR-007. |
 | German and English | PF-04 | Complete | Live check S7. |
-| Five palettes | PF-04 | Needs Android source | Names and colors are not documented; one Plexflix palette is in use. |
-| Animated artwork palettes (Chromatic Environment) | PF-04 | Partial | The shell takes its light from the current hero or details artwork, darkened to keep 7:1 text contrast. Android's animation behavior is not documented. |
+| Five palettes | PF-04 | Complete *(source)* | Default, Sapphire Night, Amethyst Dusk, Orchid Noir and Deep Petrol with the Android ids and values, chosen in Settings > Theme and kept for the Windows user. Live check: switch every preset and restart. |
+| Animated artwork palettes (Chromatic Environment) | PF-04 | Partial | The shell still takes an average colour from the current artwork. The Android algorithm (OKLCH extraction, route rooms, stage mask, 500 ms transitions) is read *(source)* and is the next package. |
 
 ## Interactions
 
@@ -68,10 +68,10 @@
 | Directional focus on rows and grids | PF-05 | Arrow keys move between cards in a row, grid or episode list and to the nearest card of the next row; Home and End jump to the ends. | Complete, live check S6 |
 | Back chains with remembered card and scroll | PF-05 | Alt+Left, mouse back button and Backspace; scroll, focused card, library tab, sort and filters are restored. | Complete, live check S6 |
 | Long press for actions | PF-10 | Right-click, context-menu key, Shift+F10. | Complete |
-| Frosted sidebar | PF-04, PF-05 | Frosted sidebar with Home, Discover, Search, libraries, Settings and the profile; an icon rail in narrow windows. | Complete |
+| Frosted sidebar | PF-04, PF-05 | The Android navigation island in look *(source)*: 256 dp frosted glass in the theme tint, 20 dp from the edge, radius 26 dp, 40 dp items with icon circles, accent pill in focus. On Windows it stays open beside the content; an icon rail in narrow windows. Android's slide-over behavior and entries are checked with PF-05. | Partial |
 | Home recovery and focus fixes after top-level switches | PF-05 | Top-level destinations replace the history; focus goes to the page heading. | Complete, live check S6 |
 | Exit confirmation | PF-05 | Not built; open scope question in the matrix. | Not started |
-| Hover and selection | PF-04 | Cards lift on hover and focus, rows show scroll buttons on hover. Desktop-only addition. | Complete |
+| Hover and selection | PF-04 | Android focus *(source)*: the 2 dp ring 3 dp outside, white α 0.05 over the artwork, no scaling of cards; pills fill with the theme accent and scale 1.02. Mouse hover (Windows only) shows the same light overlay without the ring; rows show scroll buttons on hover. | Complete |
 
 ## States
 

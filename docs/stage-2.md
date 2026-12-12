@@ -24,7 +24,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 
 | Row | Stage 2 state |
 | --- | --- |
-| PF-04 | German and English, wordmark, frosted navigation and artwork colors done. The five palettes are not documented in this repository. |
+| PF-04 | German and English, wordmark, frosted navigation and artwork colors done. The five palettes followed on 2026-12-12 from the Android source ([analysis](android-analysis.md)). |
 | PF-05 | Sidebar, back, scroll and focus restoration, directional keys, context menu done. Exit confirmation open (see the [scope register](parity.md#unresolved-product-scope-decisions)). |
 | PF-06 | Hero with local fallback, Continue Watching, Recently Added and PMS recommendation hubs done. Trending hero, Android ranking and Discover rows need Stage 4 sources. |
 | PF-07 | Library overview, grids, paging, sort, genre, unwatched, alphabet, collections done. Library pins (migration 004) and hero trailer (playback) open. |
