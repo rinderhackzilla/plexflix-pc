@@ -31,7 +31,7 @@ fn main() {
             "seerr_title",
             "seerr_request",
             "seerr_search",
-            "plex_trending",
+            "trending",
         ]),
     ))
     .expect("configure Tauri");

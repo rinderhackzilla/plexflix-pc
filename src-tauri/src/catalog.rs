@@ -526,6 +526,7 @@ pub(crate) async fn discover_promoted(plex: &Plex, token: &str) -> Result<Vec<Hu
             Method::GET,
             "https://discover.provider.plex.tv/hubs/promoted",
         )
+        .query(&[("includeGuids", "1")])
         .header("X-Plex-Token", token),
     )
     .await?;

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type Browse, type Choice, type Credits, type Details, type Discover, type Failure, type Filters, type Home, type Hub, type Item, type Library,
-  type MediaType, type Outcome, type Page, type RequestSeason, type RequestTitle, type TitlePage,
+  type MediaType, type Outcome, type Page, type RequestSeason, type RequestTitle, type TitlePage, type Trending, type TrendingSource,
   SORTS, artwork, asFailure, call, playable, watched,
 } from "./api";
 import { setAmbient, useAmbient } from "./chromatic";
@@ -179,21 +179,35 @@ function Hero({ item, context }: { item: Item; context: Context }) {
 }
 
 export function HomeView({ context }: { context: Context }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { data, error, retry } = useLoad(() => call<Home>("home"), [], context);
+  // The hero comes from trending (Seerr, then Plex Discover) and falls back to
+  // the local choice when neither has a title with a backdrop.
+  const [trending, setTrending] = useState<Trending | null>(null);
+  useEffect(() => {
+    let active = true;
+    setTrending(null);
+    call<Trending>("trending", { language })
+      .then((value) => { if (active) setTrending(value); })
+      .catch(() => { if (active) setTrending({ items: [], source: null }); });
+    return () => { active = false; };
+  }, [language, context.epoch, context.identity]);
+  const trendingHero = trending?.items.find((item) => item.backdrop) ?? null;
   // A failed row may mean the server went offline; let the session show it.
   useEffect(() => {
     const failed = data?.continueWatching.error ?? data?.recentlyAdded.error;
     if (failed) context.fail(failed);
-    if (data && !data.hero) setAmbient(null);
+    if (data && trending && !data.hero && !trendingHero) setAmbient(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  }, [data, trending]);
   return <>
     <h1 className="visually-hidden" tabIndex={-1}>{t("nav.home")}</h1>
     {error && <Problem error={error} retry={retry} />}
     {!data && !error && <Loading><span className="skeleton hero-skeleton" /><RowSkeleton wide /><RowSkeleton /></Loading>}
     {data && <>
-      {data.hero && <Hero item={data.hero} context={context} />}
+      {!trending && <Loading><span className="skeleton hero-skeleton" /></Loading>}
+      {trendingHero && <TrendingHero title={trendingHero} source={trending?.source ?? null} context={context} />}
+      {trending && !trendingHero && data.hero && <Hero item={data.hero} context={context} />}
       <Row title={t("home.continue")} error={data.continueWatching.error} retry={retry} empty={data.continueWatching.items.length === 0}>
         {data.continueWatching.items.map((item) => <Card key={item.ratingKey} item={item} context={context} wide continueWatching />)}
       </Row>
@@ -641,7 +655,7 @@ function RequestCard({ title, context }: { title: RequestTitle; context: Context
 }
 
 /** The Discover hero: the first trending title with a backdrop. */
-function TrendingHero({ title, context }: { title: RequestTitle; context: Context }) {
+function TrendingHero({ title, source, context }: { title: RequestTitle; source: TrendingSource | null; context: Context }) {
   const { t } = useI18n();
   useAmbient(title.backdrop ? artwork(title.backdrop, 48, 27) : undefined);
   const meta = [title.year, t(title.mediaType === "movie" ? "request.movie" : "request.tv")].filter(Boolean).join(" · ");
@@ -649,7 +663,7 @@ function TrendingHero({ title, context }: { title: RequestTitle; context: Contex
   return <section className="hero" aria-label={t("discover.trending")}>
     <div className="hero-art" style={{ backgroundImage: `url("${artwork(title.backdrop, 1600, 900)}")` }} aria-hidden="true" />
     <div className="hero-body">
-      <p className="eyebrow">{t("discover.trending")}</p>
+      <p className="eyebrow">{source === "plexDiscover" ? `${t("discover.trending")} · ${t("discover.fromPlex")}` : t("discover.trending")}</p>
       <h2 className="hero-title">{title.title}</h2>
       <p className="meta">{meta}</p>
       <RequestStatus value={title} />
@@ -668,11 +682,8 @@ export function DiscoverView({ context }: { context: Context }) {
   const { t, language } = useI18n();
   const { data, error, retry } = useLoad(() => call<Discover>("seerr_discover", { language }), [language], context);
   useEffect(() => { setAmbient(null); }, []);
-  // Without a Requests connection the sections say where their content comes from.
-  useEffect(() => { if (error?.code === "seerrNotConfigured") context.ready(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [error]);
-  const sections = [t("discover.trending"), t("discover.popular"), t("discover.requests")];
   const hero = data?.trending.items.find((item) => item.backdrop) ?? null;
-  const rows: [string, keyof Discover, Parameters<Translate>[0]][] = [
+  const rows: [string, "trending" | "popular" | "requests", Parameters<Translate>[0]][] = [
     [t("discover.trending"), "trending", "discover.emptyTrending"],
     [t("discover.popular"), "popular", "discover.emptyPopular"],
     [t("discover.requests"), "requests", "discover.emptyRequests"],
@@ -680,21 +691,23 @@ export function DiscoverView({ context }: { context: Context }) {
   return <section className="discover">
     <h1 tabIndex={-1}>{t("nav.discover")}</h1>
     <p className="muted">{t("discover.intro")}</p>
-    {error?.code === "seerrNotConfigured" ? sections.map((title, index) => <section key={title} className="row">
-      <h2>{title}</h2>
-      <div className="source-state">
-        <p>{t("discover.notConnected")}</p>
-        {index === 0 && <button className="quiet" onClick={() => context.open({ name: "settings", section: "connections" })}>{t("discover.openSettings")}</button>}
-      </div>
-    </section>) : <>
-      {error && <Problem error={error} retry={retry} />}
-      {!data && !error && <Loading><RowSkeleton /><RowSkeleton /><RowSkeleton /></Loading>}
-      {hero && <TrendingHero title={hero} context={context} />}
-      {data && rows.map(([title, key, empty]) => <Row key={key} title={title} error={data[key].error} retry={retry}
-        empty={data[key].items.length === 0} emptyText={t(empty)}>
+    {error && <Problem error={error} retry={retry} />}
+    {!data && !error && <Loading><RowSkeleton /><RowSkeleton /><RowSkeleton /></Loading>}
+    {hero && <TrendingHero title={hero} source={data?.trendingSource ?? null} context={context} />}
+    {data && rows.map(([title, key, empty], index) => data[key].error?.code === "seerrNotConfigured"
+      // Without a Requests connection the section says where its content comes from.
+      ? <section key={key} className="row">
+        <h2>{title}</h2>
+        <div className="source-state">
+          <p>{t("discover.notConnected")}</p>
+          {rows.findIndex(([, other]) => data[other].error?.code === "seerrNotConfigured") === index &&
+            <button className="quiet" onClick={() => context.open({ name: "settings", section: "connections" })}>{t("discover.openSettings")}</button>}
+        </div>
+      </section>
+      : <Row key={key} title={key === "trending" && data.trendingSource === "plexDiscover" ? `${title} · ${t("discover.fromPlex")}` : title}
+        error={data[key].error} retry={retry} empty={data[key].items.length === 0} emptyText={t(empty)}>
         {data[key].items.map((item) => <RequestCard key={`${item.mediaType}-${item.id}`} title={item} context={context} />)}
       </Row>)}
-    </>}
   </section>;
 }
 
@@ -727,6 +740,13 @@ export function RequestView({ context, mediaType, id, title }: { context: Contex
     setSelected((previous) => previous.filter((number) => open.has(number)));
   }, [detail]);
 
+  if (error?.code === "seerrNotConfigured") return <section className="details">
+    <h1 tabIndex={-1}>{title}</h1>
+    <div className="source-state">
+      <p>{t("discover.notConnected")}</p>
+      <button className="quiet" onClick={() => context.open({ name: "settings", section: "connections" })}>{t("discover.openSettings")}</button>
+    </div>
+  </section>;
   if (error) return <Problem error={error} retry={retry} />;
   if (!data || !detail) return <Loading><div className="details-skeleton"><span className="skeleton details-poster-skeleton" /><span className="skeleton skeleton-lines" /></div></Loading>;
 

@@ -105,7 +105,10 @@ export type RequestTitle = {
   libraryKey: string | null;
 };
 export type TitleRow = { items: RequestTitle[]; error?: Failure };
-export type Discover = { trending: TitleRow; popular: TitleRow; requests: TitleRow };
+/** Trending comes from Seerr first, then Plex Discover (owner decision, 2026-12-12). */
+export type TrendingSource = "seerr" | "plexDiscover";
+export type Discover = { trending: TitleRow; trendingSource: TrendingSource | null; popular: TitleRow; requests: TitleRow };
+export type Trending = TitleRow & { source: TrendingSource | null };
 export type RequestSeason = {
   number: number;
   name: string;

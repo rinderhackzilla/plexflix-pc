@@ -27,7 +27,7 @@ impl MediaKind {
         }
     }
 
-    fn from_plex(value: &str) -> Option<Self> {
+    pub(crate) fn from_plex(value: &str) -> Option<Self> {
         match value {
             "movie" => Some(Self::Movie),
             "show" => Some(Self::Show),

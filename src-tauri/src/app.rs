@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 #[path = "requests.rs"]
 mod requests;
-pub(crate) use requests::{Discover, Outcome, SeerrSnapshot, TitlePage};
+pub(crate) use requests::{Discover, Outcome, SeerrSnapshot, TitlePage, Trending};
 
 use crate::{
     catalog::{self, Artwork, Browse, Choice, Hub, Item, Page},
@@ -45,6 +45,8 @@ pub(crate) struct App {
     /// Serializes Seerr sign-ins so parallel reads sign in once.
     seerr_flow: Mutex<()>,
     resolve: seerr::Resolve,
+    /// Plex Discover trending; replaced in tests.
+    promoted: requests::Promoted,
     identities: Mutex<Option<requests::Identities>>,
 }
 
@@ -443,6 +445,7 @@ impl App {
             seerr: StateLock::new(requests::SeerrState::default()),
             seerr_flow: Mutex::new(()),
             resolve: seerr::system_resolver(),
+            promoted: requests::promoted(),
             identities: Mutex::new(None),
         })
     }

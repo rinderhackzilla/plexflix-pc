@@ -5,7 +5,7 @@
 //! session belongs to the Plex profile that signed in; another profile or
 //! server signs in again with its own credential.
 
-use std::{future::Future, sync::Arc, time::Instant};
+use std::{future::Future, pin::Pin, sync::Arc, time::Instant};
 
 use futures_util::future::{join, join_all, join3};
 use reqwest::Url;
@@ -25,6 +25,28 @@ const IDENTITIES_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 
 const IDENTITY_PAGES: u64 = 150;
 /// Entries of the request list shown on Discover; each needs a title lookup.
 const REQUEST_ROW: u32 = 20;
+
+/// Reads Plex Discover trending; replaced in tests, which must not reach Plex.
+pub(super) type Promoted = Arc<
+    dyn for<'a> Fn(
+            &'a crate::plex::Plex,
+            &'a str,
+        ) -> Pin<
+            Box<dyn Future<Output = std::result::Result<Vec<Hub>, crate::plex::Error>> + Send + 'a>,
+        > + Send
+        + Sync,
+>;
+
+fn plex_promoted<'a>(
+    plex: &'a crate::plex::Plex,
+    token: &'a str,
+) -> Pin<Box<dyn Future<Output = std::result::Result<Vec<Hub>, crate::plex::Error>> + Send + 'a>> {
+    Box::pin(catalog::discover_promoted(plex, token))
+}
+
+pub(super) fn promoted() -> Promoted {
+    Arc::new(plex_promoted)
+}
 
 #[derive(Default)]
 pub(super) struct SeerrState {
@@ -84,10 +106,21 @@ impl From<Result<Vec<Title>>> for TitleRow {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Discover {
     trending: TitleRow,
+    /// Where the trending titles came from: `seerr` or `plexDiscover`.
+    trending_source: Option<&'static str>,
     popular: TitleRow,
     requests: TitleRow,
+}
+
+/// Trending titles for the Discover and Home heroes, with their source.
+#[derive(Serialize)]
+pub(crate) struct Trending {
+    source: Option<&'static str>,
+    #[serde(flatten)]
+    row: TitleRow,
 }
 
 #[derive(Serialize)]
@@ -128,6 +161,46 @@ pub(super) fn seerr_failure(error: seerr::Error) -> Failure {
 /// Content language for Seerr: the app's own language.
 fn content_language(value: &str) -> &'static str {
     if value == "de" { "de" } else { "en" }
+}
+
+/// A Plex Discover film or series as a Requests title, by its TMDB id.
+/// Items without a TMDB id cannot be matched or requested and are left out.
+fn discover_title(item: &catalog::Item) -> Option<Title> {
+    let kind = MediaKind::from_plex(&item.kind)?;
+    let id = crate::matching::tmdb_id(item)?;
+    let image = |value: &Option<String>| {
+        value
+            .as_deref()
+            .filter(|source| source.starts_with("https://"))
+            .map(str::to_owned)
+    };
+    Some(Title {
+        kind,
+        media_type: match kind {
+            MediaKind::Movie => "movie",
+            MediaKind::Show => "tv",
+        },
+        id,
+        title: item.title.clone(),
+        year: item.year.map(|year| year.to_string()),
+        overview: item.summary.clone().filter(|text| !text.is_empty()),
+        poster: image(&item.thumb),
+        backdrop: image(&item.art),
+        availability: seerr::Availability::Untracked,
+        request: None,
+        presence: "unknown",
+        library_key: None,
+    })
+}
+
+/// Titles of the Plex Discover hubs in order, each once.
+fn discover_titles(hubs: &[Hub]) -> Vec<Title> {
+    let mut seen = std::collections::HashSet::new();
+    hubs.iter()
+        .flat_map(|hub| hub.items.iter())
+        .filter_map(discover_title)
+        .filter(|title| seen.insert((title.kind, title.id)))
+        .collect()
 }
 
 fn place(titles: &mut [Title], index: &CatalogIndex) {
@@ -448,17 +521,30 @@ impl App {
     /// Discover: Seerr trending, popular films and the newest requests. Each
     /// row fails on its own.
     pub(crate) async fn seerr_discover(&self, language: String) -> Result<Discover> {
-        self.seerr_client()?;
         let language = content_language(&language);
-        let ((trending, popular, requests), index) = join(
+        // Without a Requests connection only the trending row has a source.
+        let connected = self.seerr_client().is_ok();
+        let not_connected = || async { Err(failure("seerrNotConfigured")) };
+        let (((source, trending), popular, requests), index) = join(
             join3(
-                self.with_seerr(move |call| async move {
-                    call.client.trending(&call.cookie, language).await
-                }),
-                self.with_seerr(move |call| async move {
-                    call.client.popular_movies(&call.cookie, language).await
-                }),
-                self.request_row(language),
+                self.trending_titles(language),
+                async {
+                    if connected {
+                        self.with_seerr(move |call| async move {
+                            call.client.popular_movies(&call.cookie, language).await
+                        })
+                        .await
+                    } else {
+                        not_connected().await
+                    }
+                },
+                async {
+                    if connected {
+                        self.request_row(language).await
+                    } else {
+                        not_connected().await
+                    }
+                },
             ),
             self.identities(),
         )
@@ -477,6 +563,7 @@ impl App {
         let [trending, popular, requests] = rows;
         Ok(Discover {
             trending: trending.into(),
+            trending_source: source,
             popular: popular.into(),
             requests: requests.into(),
         })
@@ -569,15 +656,64 @@ impl App {
     }
 
     /// Plex Discover trending with the active Plex credential (PF-19).
-    pub(crate) async fn plex_trending(&self) -> Result<Vec<Hub>> {
+    /// Plex Discover trending (`hubs/promoted`) as Requests titles.
+    async fn plex_discover(&self) -> Result<Vec<Title>> {
         let (token, generation) = self.plex_credential()?;
-        let hubs = catalog::discover_promoted(&self.plex, &token)
+        let hubs = (self.promoted)(&self.plex, &token)
             .await
             .map_err(plex_failure)?;
         if self.state().generation != generation {
             return Err(failure("profileChanged"));
         }
-        Ok(hubs)
+        Ok(discover_titles(&hubs))
+    }
+
+    /// Trending as the owner decided on 2026-12-12: Seerr first; Plex Discover
+    /// when Requests is not connected, fails or has no trending titles. When
+    /// both fail, the Seerr error is reported if Requests is connected.
+    async fn trending_titles(
+        &self,
+        language: &'static str,
+    ) -> (Option<&'static str>, Result<Vec<Title>>) {
+        let seerr = if self.seerr_client().is_ok() {
+            Some(
+                self.with_seerr(move |call| async move {
+                    call.client.trending(&call.cookie, language).await
+                })
+                .await,
+            )
+        } else {
+            None
+        };
+        match seerr {
+            Some(Ok(items)) if !items.is_empty() => return (Some("seerr"), Ok(items)),
+            Some(Err(error)) if error.code == "profileChanged" => return (None, Err(error)),
+            _ => {}
+        }
+        match (self.plex_discover().await, seerr) {
+            (Ok(items), _) if !items.is_empty() => (Some("plexDiscover"), Ok(items)),
+            (Err(error), _) if error.code == "profileChanged" => (None, Err(error)),
+            (_, Some(seerr)) => (Some("seerr"), seerr),
+            (discover, None) => (Some("plexDiscover"), discover),
+        }
+    }
+
+    /// Trending titles for the Home hero, matched to the Plex catalog.
+    pub(crate) async fn trending(&self, language: String) -> Result<Trending> {
+        let language = content_language(&language);
+        let ((source, result), index) =
+            join(self.trending_titles(language), self.identities()).await;
+        let mut items = match result {
+            Err(error) if error.code == "profileChanged" => return Err(error),
+            other => other,
+        };
+        if let Ok(titles) = items.as_mut() {
+            place(titles, &index);
+        }
+        Ok(Trending {
+            source,
+            row: items.into(),
+        })
     }
 }
 
@@ -589,13 +725,148 @@ mod tests {
     fn fixture() -> (App, std::path::PathBuf) {
         let folder =
             std::env::temp_dir().join(format!("plexflix-requests-{}", uuid::Uuid::new_v4()));
-        let app = App::open(&folder).expect("open fixture");
+        let mut app = App::open(&folder).expect("open fixture");
+        app.promoted = Arc::new(discover_offline);
         {
             let mut session = app.state();
             session.token = Some(Zeroizing::new("account-credential".into()));
             session.active_profile = Some("primary".into());
         }
         (app, folder)
+    }
+
+    type Hubs<'a> = Pin<
+        Box<dyn Future<Output = std::result::Result<Vec<Hub>, crate::plex::Error>> + Send + 'a>,
+    >;
+
+    fn discover_offline<'a>(_: &'a crate::plex::Plex, _: &'a str) -> Hubs<'a> {
+        Box::pin(async { Err(crate::plex::Error::Unreachable) })
+    }
+
+    fn discover_hubs() -> Vec<Hub> {
+        let item =
+            |value: serde_json::Value| serde_json::from_value::<catalog::Item>(value).unwrap();
+        vec![
+            Hub {
+                title: "Trending".into(),
+                kind: "mixed".into(),
+                identifier: "promoted".into(),
+                items: vec![
+                    item(serde_json::json!({
+                        "ratingKey": "5d776b", "type": "movie", "title": "Dune", "year": 2021,
+                        "summary": "Paul Atreides.", "thumb": "https://image.tmdb.org/t/p/w500/p.jpg",
+                        "art": "/library/metadata/5d776b/art",
+                        "Guid": [{"id": "imdb://tt1160419"}, {"id": "tmdb://438631"}]
+                    })),
+                    // No TMDB id: cannot be matched or requested.
+                    item(
+                        serde_json::json!({"ratingKey": "5d7", "type": "movie", "title": "Unknown"}),
+                    ),
+                    item(serde_json::json!({
+                        "ratingKey": "5d8", "type": "show", "title": "Severance", "year": 2022,
+                        "Guid": [{"id": "tmdb://95396"}]
+                    })),
+                ],
+            },
+            Hub {
+                title: "Also".into(),
+                kind: "mixed".into(),
+                identifier: "other".into(),
+                items: vec![item(serde_json::json!({
+                    "ratingKey": "5d9", "type": "movie", "title": "Dune again",
+                    "Guid": [{"id": "tmdb://438631"}]
+                }))],
+            },
+        ]
+    }
+
+    fn discover_online<'a>(_: &'a crate::plex::Plex, _: &'a str) -> Hubs<'a> {
+        Box::pin(async { Ok(discover_hubs()) })
+    }
+
+    #[test]
+    fn plex_discover_titles_need_a_tmdb_id_and_appear_once() {
+        let titles = discover_titles(&discover_hubs());
+        let found: Vec<_> = titles
+            .iter()
+            .map(|title| (title.media_type, title.id, title.title.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [("movie", 438631, "Dune"), ("tv", 95396, "Severance")]
+        );
+        assert_eq!(titles[0].year.as_deref(), Some("2021"));
+        assert_eq!(
+            titles[0].poster.as_deref(),
+            Some("https://image.tmdb.org/t/p/w500/p.jpg")
+        );
+        // Paths of the Discover service are not PMS paths; only absolute https artwork is kept.
+        assert_eq!(titles[0].backdrop, None);
+        assert_eq!(
+            (
+                titles[0].availability,
+                titles[0].request,
+                titles[0].presence
+            ),
+            (seerr::Availability::Untracked, None, "unknown")
+        );
+    }
+
+    #[test]
+    fn trending_uses_seerr_first_and_plex_discover_as_fallback() {
+        let [signed, me] = signed_in();
+        let mock = serve(vec![
+            reply("200 OK", &[], r#"{"version":"2.7.3"}"#),
+            signed,
+            me,
+            reply("200 OK", &[], FOUND),
+            reply("200 OK", &[], r#"{"page":1,"results":[]}"#),
+            reply("500 Internal Server Error", &[], "{}"),
+            reply("500 Internal Server Error", &[], "{}"),
+        ]);
+        let (mut app, folder) = fixture();
+        tauri::async_runtime::block_on(async {
+            // Without Requests, Plex Discover fills trending; offline, its own error shows.
+            let offline = app.trending("de".into()).await.unwrap();
+            assert_eq!(offline.source, Some("plexDiscover"));
+            assert_eq!(
+                offline.row.error.map(|error| error.code),
+                Some("plexUnreachable")
+            );
+            app.promoted = Arc::new(discover_online);
+            let discover = app.seerr_discover("de".into()).await.unwrap();
+            assert_eq!(discover.trending_source, Some("plexDiscover"));
+            assert_eq!(discover.trending.items.len(), 2);
+            for row in [&discover.popular, &discover.requests] {
+                assert_eq!(
+                    row.error.as_ref().map(|error| error.code),
+                    Some("seerrNotConfigured")
+                );
+            }
+
+            app.seerr_connect(format!("http://{}", mock.address), true)
+                .await
+                .unwrap();
+            let seerr = app.trending("de".into()).await.unwrap();
+            assert_eq!((seerr.source, seerr.row.items[0].id), (Some("seerr"), 603));
+            // Seerr has no trending titles, then fails: Plex Discover steps in.
+            for _ in 0..2 {
+                let fallback = app.trending("de".into()).await.unwrap();
+                assert_eq!(
+                    (fallback.source, fallback.row.items[0].id),
+                    (Some("plexDiscover"), 438631)
+                );
+            }
+            // Both fail: the Seerr error is reported while Requests is connected.
+            app.promoted = Arc::new(discover_offline);
+            let failed = app.trending("de".into()).await.unwrap();
+            assert_eq!(failed.source, Some("seerr"));
+            assert_eq!(
+                failed.row.error.map(|error| error.code),
+                Some("seerrStatus")
+            );
+        });
+        remove(app, folder);
     }
 
     fn remove(app: App, folder: std::path::PathBuf) {
@@ -721,12 +992,8 @@ mod tests {
     fn nothing_is_read_before_requests_are_connected() {
         let (app, folder) = fixture();
         tauri::async_runtime::block_on(async {
-            for result in [
-                app.seerr_discover("de".into()).await.err(),
-                app.seerr_search("x".into(), "de".into()).await.err(),
-            ] {
-                assert_eq!(result.map(|error| error.code), Some("seerrNotConfigured"));
-            }
+            let search = app.seerr_search("x".into(), "de".into()).await.err();
+            assert_eq!(search.map(|error| error.code), Some("seerrNotConfigured"));
             assert!(
                 app.seerr_search("  ".into(), "de".into())
                     .await

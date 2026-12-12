@@ -1,7 +1,7 @@
 use crate::{
     app::{
         App, Attempt, Credits, Details, Discover, Filters, Home, Outcome, Result, SeerrSnapshot,
-        Snapshot, TitlePage, failure,
+        Snapshot, TitlePage, Trending, failure,
     },
     catalog::{Browse, Hub, Page},
     plex::SignInMethod,
@@ -199,8 +199,8 @@ async fn seerr_search(
 }
 
 #[tauri::command]
-async fn plex_trending(app: State<'_, App>) -> Result<Vec<Hub>> {
-    app.plex_trending().await
+async fn trending(app: State<'_, App>, language: String) -> Result<Trending> {
+    app.trending(language).await
 }
 
 /// Serves artwork to the WebView as `http://art.localhost/{width}x{height}{source}`.
@@ -278,7 +278,7 @@ pub(crate) fn run() {
             seerr_title,
             seerr_request,
             seerr_search,
-            plex_trending
+            trending
         ])
         .run(tauri::generate_context!())
         .expect("run Plexflix");

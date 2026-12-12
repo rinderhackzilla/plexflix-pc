@@ -30,7 +30,7 @@
 | Movie details (`MovieDetailScreen`) | PF-08 | Partial | Artwork, clear logo with text fallback, expandable synopsis, metadata, quality and audio badges, cast, extras, versions and similar titles are built. Continue and restart need playback. |
 | Series, season and episode details (`SeriesDetailScreen`) | PF-08 | Partial | Seasons, episode list with progress, next-up and watched states are built. Playback controls need ADR-007. |
 | Actor detail (`ActorDetailScreen`, `ActorDetailUseCase`) | PF-09 | Partial | Portrait and credits from the owner's libraries are built. The biography comes from Seerr `/person/{id}` (Stage 4). Provider trailers need playback. |
-| Discover (`DiscoverScreens`) | PF-13 | Partial | Trending hero, Trending, Popular films and My Requests from Seerr with request status and Plex match; each row fails on its own; not-connected state links to the settings. Open: Plex Discover as a trending source (owner decision on order and fallback), the Android hero form, full request history. |
+| Discover (`DiscoverScreens`) | PF-13 | Partial | Trending hero, Trending, Popular films and My Requests with request status and Plex match; trending from Seerr, else Plex Discover; each row fails on its own; rows without Requests link to the settings. Open: the Android hero form, full request history. |
 | Unified search (`DiscoverScreens`, unified search policies) | PF-11 | Partial | PMS search with films, series and episodes, best exact match and keyboard flow is built, with a Requests row from Seerr when connected; a Seerr error stays in its own row. Suggested start rows are not documented in detail. |
 | Requests detail (`SeerrDetailScreen`) | PF-14 | Partial | Artwork, metadata, status, cast, similar titles, film request and per-season selection with specials, compact confirmation, duplicate, permission and quota feedback, unclear sends and "Open in Plex" are built ([Stage 4](stage-4.md)). Open: cast links to a Seerr person page, request entry points from Plex details (not documented). |
 | Player and OSD (`PlayerOsd`, `TrackSelectionPanel`) | PF-15–PF-17 | Blocked | Needs the owner's approval of ADR-007 and the Windows playback spike. |
@@ -42,7 +42,7 @@
 | --- | --- | --- | --- |
 | Continue Watching from the PMS hub with On Deck fallback, with progress and remaining time | PF-06 | Complete | Live check S1. |
 | Recently Added with section fallbacks, series/seasons/episodes | PF-06 | Complete | Episodes of one season collapse into the season with a count of new episodes. Live check S1. |
-| Home hero from trending with fallback (`HomeHeroUseCase`) | PF-06, PF-19 | Partial | Local fallback only (first started title with a backdrop, then the newest one). Seerr and Plex Discover clients exist; which source wins and the fallback order wait for the owner's decision. |
+| Home hero from trending with fallback (`HomeHeroUseCase`) | PF-06, PF-19 | Partial | Seerr trending, then Plex Discover, then the local choice (owner decision 2026-12-12). Live checks R11–R12 pending; Android's own order is not documented. |
 | Personalized recommendations (`HomeRowPolicy`, recommendation ranking) | PF-06 | Partial | The PMS's own section hubs are shown, without Android's ranking, which is not documented. Which hub identifiers count as recommendations still needs a live check. |
 | Title logos with text fallback (`/clearLogos`, dark/online logo fixes) | PF-08 | Partial | Uses the item's `clearLogo` image. The `/clearLogos` endpoint and online logo candidates are not used yet. |
 | Quality and audio badges, duplicate resolution labels | PF-08 | Complete | Badges on details; duplicates carry their resolutions on the poster. |
@@ -55,7 +55,7 @@
 | Context actions watched, unwatched, remove from Continue Watching, go to series or season | PF-10 | Complete | Live check S4. |
 | Seerr endpoint, LAN HTTP policy, connection test, Plex SSO, session | PF-12 | Partial | Built and tested under ADR-006: endpoint classification, consent for the exact endpoint, pinned private HTTP with a fresh DNS check per request, no redirects, `/status`, Plex sign-in, `/auth/me`, logout, re-sign-in on 401, profile switching. Open: keeping the connection after a restart (needs storage and a migration; owner decision). |
 | Requests, request status and exact TMDB matching | PF-13, PF-14 | Partial | Exact matching, request status per title and season, film and season requests with 201, 202, 403 and 409 handled, and unclear sends are built and tested offline. Live checks R4–R8 pending. |
-| Trending sources Seerr and Plex Discover, Plex online metadata, TMDB artwork | PF-19 | Partial | Seerr trending on Discover and TMDB artwork through the `art` protocol are built. The Plex Discover client (`hubs/promoted`) is built but not shown until the owner decides the source order and fallback; its response shape is unverified. Plex online metadata is not built. |
+| Trending sources Seerr and Plex Discover, Plex online metadata, TMDB artwork | PF-19 | Partial | Seerr first, Plex Discover as fallback (owner decision 2026-12-12) on Discover and the Home hero, and TMDB artwork through the `art` protocol are built and tested offline. The Plex Discover answer is unverified. Plex online metadata is not built. |
 | Playback, tracks, subtitles, timeline, skip and autoplay | PF-15–PF-17 | Blocked | ADR-007. |
 | German and English | PF-04 | Complete | Live check S7. |
 | Five palettes | PF-04 | Needs Android source | Names and colors are not documented; one Plexflix palette is in use. |
@@ -106,7 +106,7 @@ The repository documents name these points but not enough to build them as the A
 | Chromatic Environment | PF-04 | How the animated artwork palettes are derived and animated. |
 | Wordmark and loading animation | PF-01, PF-04 | The cinematic loading sequence. |
 | Home row order and recommendation ranking | PF-06 | `HomeRowPolicy` and the ranking policy in `domain`. |
-| Hero source order and fallback | PF-06, PF-19 | `HomeHeroUseCase`: which source wins and what the fallback shows. |
+| Hero source order and fallback | PF-06, PF-19 | `HomeHeroUseCase`: the owner decided Seerr first on 2026-12-12; whether Android shows anything else in the fallback. |
 | Library home rows and hero trailer | PF-07 | `LibraryDestinationScreens`, `LibraryBrowserPolicy`. |
 | Logo selection | PF-08 | Use of `/clearLogos` and the online logo candidates. |
 | Search start rows | PF-11 | The suggested rows shown before typing. |

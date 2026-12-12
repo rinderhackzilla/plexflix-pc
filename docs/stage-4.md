@@ -6,14 +6,16 @@
 
 - **Seerr transport (ADR-006).** `seerr.rs` talks to the configured endpoint only. HTTPS uses full certificate validation. Private HTTP needs the confirmation for exactly that normalized endpoint, every time it is connected. For HTTP every request resolves the host again, rejects the whole answer if any address is not private, pins the connection to the checked addresses (no proxy, no pooled connection, HTTP/1.1) and checks that the peer is one of them. Redirects are never followed, there is no HTTPS→HTTP fallback and no new exception. A base path such as `https://example.com/seerr` is kept below.
 - **Connection (PF-12 part).** Settings > Connections checks the address, shows the cleartext warning and confirmation for private HTTP, then connects: `GET /api/v1/status`, `POST /api/v1/auth/plex` with the active Plex profile's credential, and `GET /api/v1/auth/me` to validate the session. Disconnect calls `/auth/logout` and forgets everything. The session cookie stays in Rust memory (zeroized), never reaches the WebView and is not written to disk. A 401 signs in again once; another profile or server signs in with its own credential; results from a previous profile are discarded. Signing out of Plex forgets the Requests connection.
-- **Discover (PF-13, PF-19 part).** Trending hero (the first trending title with a backdrop), Trending, Popular films and My Requests, in the app language. Each row loads and fails on its own. Without a connection the sections say so and link to the settings.
+- **Trending (PF-19).** As the owner decided on 2026-12-12: Seerr first; Plex Discover (`discover.provider.plex.tv/hubs/promoted`) when Requests is not connected, fails or has no trending titles. Plex Discover titles are used only with a TMDB id, so they can be matched to the Plex catalog and requested; each appears once. When both sources fail, the Seerr error is shown if Requests is connected, else the Plex Discover error. The source is named when it is Plex Discover.
+- **Discover (PF-13).** Trending hero (the first trending title with a backdrop), Trending, Popular films and My Requests, in the app language. Each row loads and fails on its own. Without a Requests connection Trending still comes from Plex Discover, and Popular films and My Requests say that Requests is not connected and link to the settings.
+- **Home hero (PF-06, PF-19).** Trending first (same order), then the local choice (first started title with a backdrop, else the newest one) when no trending title has a backdrop or both sources fail. The hero waits for trending; the rows below load on their own.
 - **Search (PF-11 part).** A Requests row joins the Plex results when Requests is connected. A Requests error shows in its own row and never hides the Plex results.
 - **Request page (PF-14).** Backdrop and poster from TMDB, title, year, kind, runtime or season count, genres, tagline, overview, status, cast and similar titles. Films: request with a compact confirmation. Series: per-season checklist with episode counts and the status of each season, specials as season 0, "all open seasons", and the same confirmation listing the chosen seasons. Only seasons Seerr shows as open can be chosen; a film or season already available or with an active request cannot be requested again.
 - **Feedback.** Sent requests show their status; "nothing left to request" (HTTP 202) has its own message. Duplicate (409), not allowed or quota used up (403), declined sign-in (401), unreachable, redirect, unexpected response and other HTTP errors have their own texts. A lost connection while sending is reported as unclear ("check the status before you request again"), and the page reads the title again so the user sees what Seerr knows. The request limit of the user is shown when Seerr has one; a used-up limit disables requesting.
 - **Plex match.** Every Seerr title is matched to the Plex catalog by exact TMDB id and media type (complete catalog read, cached ten minutes per profile and server). A match shows as available and offers "Open in Plex"; an unknown match is never treated as absent.
 - **Status meanings.** Availability: available, partly available, processing, pending; request: pending, approved, declined, failed. Removed or deleted titles can be requested again; Seerr decides finally.
 - **Artwork.** TMDB images (`image.tmdb.org/t/p/…`, plain file paths only) go through the same `art` protocol and PMS photo transcoder as Plex artwork. No new CSP source.
-- **Plex Discover (PF-19 part).** `catalog::discover_promoted` reads `discover.provider.plex.tv/hubs/promoted` with the profile's Plex credential and the command `plex_trending` exposes it. It is not shown in the UI yet, because the source order and fallback are an open owner decision (below).
+- **Plex Discover.** `catalog::discover_promoted` reads `hubs/promoted` with `includeGuids=1` and the profile's Plex credential. A Plex Discover title opened without a Requests connection shows that Requests is not connected; one that is on the server offers "Open in Plex".
 
 ## Android parity check
 
@@ -28,26 +30,29 @@ The Android source was **not available** for this stage; the owner's Android pro
 | My Requests | `/request` list | `/request?sort=added`, newest 20; Seerr itself limits users without request management to their own | Whether Android filters by user or pages the full history |
 | Entry points | "All applicable entry points" | Discover, Search, similar titles | Whether Plex details offer a request for missing seasons |
 | 4K requests | Not documented | Standard requests only | — |
-| Trending sources | Seerr and Plex Discover with a fallback (`ExternalTrendingRepositoryImpl`, `HomeHeroUseCase`) | Seerr on Discover; Plex Discover client ready | Source order and fallback; the Home hero still uses the local fallback |
+| Trending sources | Seerr and Plex Discover with a fallback (`ExternalTrendingRepositoryImpl`, `HomeHeroUseCase`) | Seerr first, then Plex Discover, then the local hero (owner decision 2026-12-12) | Whether Android's order matches; the owner decided without the Android code |
 
 **Windows adaptation.** Mouse: cards and buttons, hover lift, row scroll buttons. Keyboard: arrow keys move between cards in every new row, Tab reaches the season checkboxes and buttons, Enter and Space toggle and confirm, the confirmation moves focus to "Send request", Alt+Left and Backspace go back with focus restored. Windows: the request page uses the existing details layout and narrows to one column below 760 px.
 
 ## Open technical points
 
-- **Not verified against a live server:** the response shape of Plex Discover `hubs/promoted` (read as the usual MediaContainer of hubs; no fixture was invented), whether the PMS photo transcoder fetches TMDB URLs, whether every Seerr/Jellyseerr version accepts the profile credential at `/auth/plex`, and Jellyseerr compatibility in general.
+- **Not verified against a live server:** the response shape of Plex Discover `hubs/promoted` (read as the usual MediaContainer of hubs; the offline tests feed parsed items, not an invented server answer), whether it returns TMDB ids with `includeGuids=1` and absolute artwork (relative artwork paths are left out, so a title may have no backdrop), whether the PMS photo transcoder fetches TMDB URLs, whether every Seerr/Jellyseerr version accepts the profile credential at `/auth/plex`, and Jellyseerr compatibility in general.
 - **Status value 6** means "blocklisted" in Seerr's source and "deleted" in its published API description. Plexflix treats it as "removed", which can be requested again; Seerr decides finally.
 - **Plex online metadata** (`metadata.provider.plex.tv/library/metadata/matches`) is not built.
+
+## Owner decisions
+
+- **2026-12-12, trending order:** "Seerr zuerst". Plex Discover steps in when Seerr is missing, fails or has nothing; the local hero is the last fallback.
 
 ## Decisions needed from the owner
 
 1. **Keep the Requests connection after a restart.** Android stores the session. Storing the endpoint, the HTTP consent and the session cookie (DPAPI) needs a schema migration, and 003 is reserved for library pins. Until decided, the connection lasts until Plexflix closes.
-2. **Trending source order and fallback** for the Discover hero and the Home hero between Seerr and Plex Discover, as `HomeHeroUseCase` does it.
 
 ## Verification
 
 Run on Linux in the cloud on 2026-12-11; no Windows build, WebView, PMS, Seerr or Plex Discover was available.
 
-- Rust: 49 offline tests pass (13 Seerr transport and parsing, 4 request flows), `cargo fmt --check` clean, Clippy for `x86_64-pc-windows-msvc` with `-D warnings` clean (type and lint check only, not a Windows build).
+- Rust: 51 offline tests pass (13 Seerr transport and parsing, 6 request and trending flows, including every fallback step), `cargo fmt --check` clean, Clippy for `x86_64-pc-windows-msvc` with `-D warnings` clean (type and lint check only, not a Windows build).
 - Frontend: 12 Node tests pass (including request status badges and season selection), `tsc --noEmit` clean, `vite build` succeeds.
 
 ## Live checks
@@ -66,3 +71,5 @@ On the owner's PC with a running Seerr or Jellyseerr. None of these has been run
 | R8 | Use a Seerr user without request permission or with a used-up limit. | Not allowed or limit message; nothing requested. |
 | R9 | Stop Seerr and open Discover and Search. | Discover shows the error with retry; Plex search still works. |
 | R10 | Switch the Plex profile and open Discover. | Signs in again as the new profile; no data of the previous one. |
+| R11 | Disconnect Requests, open Home and Discover. | Trending from Plex Discover (named on Discover); Popular films and My Requests say Requests is not connected. |
+| R12 | Connect Requests, open Home. | The Home hero is a Seerr trending title; with Seerr stopped it comes from Plex Discover, and with no network from the local choice. |
