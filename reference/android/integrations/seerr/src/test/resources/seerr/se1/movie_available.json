@@ -1,0 +1,53 @@
+{
+ "id": 62,
+ "title": "2001: Odyssee im Weltraum",
+ "overview": "Als im Jahr 2001 ein Monolith auf dem Mond entdeckt wird, wird diese Entdeckung als der Beweis für außerirdisches Leben gedeutet. Eineinhalb Jahre nach der Entdeckung des Monoliths werden 2 Astronauten, Bowman und Poole, mit dem Raumschiff Discovery zum Jupiter geschickt, um weitere Erkenntnisse zu gewinnen. Das Raumschiff ist mit dem Supercomputer HAL-9000 ausgerüstet. Bald ergeben sich erste Komplikationen mit dem Computer...",
+ "backdropPath": "/w5IDXtifKntw0ajv2co7jFlTQDM.jpg",
+ "releaseDate": "1968-04-02",
+ "runtime": 160,
+ "voteAverage": 8.043,
+ "voteCount": 13223,
+ "genres": [
+  {
+   "name": "Science Fiction"
+  },
+  {
+   "name": "Mystery"
+  },
+  {
+   "name": "Abenteuer"
+  }
+ ],
+ "releases": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "release_dates": [
+     {
+      "certification": "",
+      "type": 1
+     },
+     {
+      "certification": "",
+      "type": 3
+     },
+     {
+      "certification": "12",
+      "type": 3
+     }
+    ]
+   }
+  ]
+ },
+ "mediaInfo": {
+  "status": 5,
+  "seasons": [],
+  "requests": [
+   {
+    "status": 5,
+    "is4k": false,
+    "seasons": []
+   }
+  ]
+ }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground (BRAND-001): the full Plexflix wordmark, 64 dp wide inside the 108 dp layer,
+     so it stays within the safe zone of every launcher mask. The P monogram alone is not used as app icon. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_launcher_wordmark_fg"
+    android:gravity="fill" />

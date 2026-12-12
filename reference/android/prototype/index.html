@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de" data-variant="a">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plexflix – Velvet Gallery Designvarianten (A / B / C)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="review-bar">
+      <div class="review-brand">
+        <span class="dot"></span>
+        <strong>PLEXFLIX</strong>
+        <span class="muted">Velvet Gallery · 3 Variantenvergleich</span>
+      </div>
+      <div class="variant-switcher" role="group" aria-label="Variante wählen">
+        <button class="v-btn active" data-variant-choice="a">A · Cinematic Gallery</button>
+        <button class="v-btn" data-variant-choice="b">B · Premium Streaming</button>
+        <button class="v-btn" data-variant-choice="c">C · Editorial Cinema</button>
+        <button class="v-btn" id="replaySplashBtn" type="button">▶ Splash (~1,5 s)</button>
+      </div>
+      <div class="screen-jump">
+        <label for="screenSelect">Screen:</label>
+        <select id="screenSelect">
+          <option value="home">Home</option>
+          <option value="library">Meine Bibliothek</option>
+          <option value="discover">Entdecken</option>
+          <option value="detail">Film-Detail</option>
+          <option value="series">Serien-Detail</option>
+          <option value="search">Suche</option>
+          <option value="settings">Einstellungen</option>
+          <option value="diagnostics">Entwicklerdiagnose</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="tv-frame" aria-label="Fire TV 16:9 Vorschau">
+        <div id="tvViewport" class="tv-viewport"></div>
+        <div id="splashOverlay" class="splash-overlay" aria-hidden="true">
+          <div class="splash-wordmark">PLEX<span>FLIX</span></div>
+          <div class="splash-bar"><div class="splash-bar-fill"></div></div>
+          <div class="splash-sub">Velvet Gallery · Fire TV 4K Max</div>
+        </div>
+      </section>
+
+      <aside class="remote-panel">
+        <h2>Fire TV Fernbedienung</h2>
+        <p class="hint">Tastatur: <strong>Pfeiltasten</strong>, <strong>Enter</strong>, <strong>Esc</strong>, <strong>1 / 2 / 3</strong> (Variante)</p>
+        <div class="remote-body">
+          <div class="dpad">
+            <button class="r-btn up" data-key="ArrowUp">▲</button>
+            <button class="r-btn left" data-key="ArrowLeft">◀</button>
+            <button class="r-btn ok" data-key="Enter">OK</button>
+            <button class="r-btn right" data-key="ArrowRight">▶</button>
+            <button class="r-btn down" data-key="ArrowDown">▼</button>
+          </div>
+          <div class="remote-actions">
+            <button class="r-pill" data-key="Escape">◀ Zurück</button>
+            <button class="r-pill" data-action="home">⌂ Home</button>
+            <button class="r-pill" data-action="detail">🎬 Detail</button>
+          </div>
+        </div>
+        <div class="direction-card" id="variantNotes"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="mock-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

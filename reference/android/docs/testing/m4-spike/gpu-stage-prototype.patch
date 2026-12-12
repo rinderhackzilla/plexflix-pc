@@ -1,0 +1,363 @@
+diff --git a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ArtworkEnvironmentResolver.kt b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ArtworkEnvironmentResolver.kt
+index 3540d1d..dfc4119 100644
+--- a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ArtworkEnvironmentResolver.kt
++++ b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ArtworkEnvironmentResolver.kt
+@@ -82,10 +82,22 @@ class ArtworkEnvironmentResolver private constructor(private val context: Contex
+                 Log.d(TAG, "resolve load=${(t1 - t0) / 1_000_000}ms sample+palette=${(t2 - t1) / 1_000_000}ms " +
+                     "${bitmap.width}x${bitmap.height} hits=${cache.hits} misses=${cache.misses}")
+             }
+-            StageScene(identity, sample.fingerprint, palette, bitmap).also { synchronized(recent) { recent[identity] = it } }
++            StageScene(identity, sample.fingerprint, palette, stageBitmap(bitmap, loaded)).also { synchronized(recent) { recent[identity] = it } }
+         }
+     }
+ 
++    /**
++     * M4 performance spike: with `debug.plexflix.hwscene 1` (GPU modes only) the sampled software copy is
++     * replaced by a hardware bitmap, so the pixels live in one GPU buffer instead of native heap plus texture.
++     */
++    private fun stageBitmap(bitmap: Bitmap, loaded: Bitmap): Bitmap {
++        if (!StageSpike.hardwareScenes) return bitmap
++        val hardware = bitmap.copy(Bitmap.Config.HARDWARE, false) ?: return bitmap
++        if (bitmap !== loaded) bitmap.recycle()
++        loaded.recycle() // our own decode: Coil's memory cache is disabled for these requests
++        return hardware
++    }
++
+     private fun identityOf(item: MediaItem): ArtworkIdentity? =
+         item.stageUrl()?.let { ArtworkIdentity.fromUrl(it, item.plexRef?.serverId) }
+ 
+diff --git a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ChromaticEnvironment.kt b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ChromaticEnvironment.kt
+index 0ed977c..a840619 100644
+--- a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ChromaticEnvironment.kt
++++ b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/ChromaticEnvironment.kt
+@@ -41,6 +41,7 @@ fun ChromaticEnvironmentSurface(
+     seam: Dp = ChromaticEnvironmentDefaults.VelvetSeam,
+ ) {
+     val host = LocalEnvironmentHost.current ?: return
++    if (StageSpike.ablate == "noroom") return
+     val room = host.room
+     val bottom by remember(room) { derivedStateOf { room.segment(host.progress.value).first } }
+     Box(modifier.fillMaxSize()) {
+@@ -145,7 +146,8 @@ fun ChromaticHeroBackdrop(
+                 val y = offsetY()
+                 translationY = y
+                 alpha = if (y <= -stageHeightPx) 0f else 1f // scrolled out: no layer cost
+-                compositingStrategy = CompositingStrategy.Offscreen
++                // GPU_SHADER draws the masked stage in one pass onto the room and needs no offscreen layer.
++                compositingStrategy = if (StageSpike.mode == StageRenderMode.GPU_SHADER) CompositingStrategy.Auto else CompositingStrategy.Offscreen
+             }
+             .drawWithCache { onDrawBehind { with(host) { drawStage(owner) } } }
+     )
+diff --git a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/EnvironmentHost.kt b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/EnvironmentHost.kt
+index 414b4a9..0c82c07 100644
+--- a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/EnvironmentHost.kt
++++ b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/EnvironmentHost.kt
+@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
+ import androidx.compose.ui.graphics.asImageBitmap
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+ import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalGraphicsContext
+ import androidx.compose.ui.unit.IntSize
+ import androidx.compose.ui.unit.dp
+ import com.plexcinema.core.designsystem.environment.StagePainting.drawMaskedStage
+@@ -70,7 +72,10 @@ class StageEntry(val scene: StageScene, val scrim: Color) {
+  * - Each page (owner) keeps its rest scene, so returning to it shows the stored environment at once.
+  */
+ @Stable
+-class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
++class EnvironmentHost internal constructor(
++    private val scope: CoroutineScope,
++    private val slots: StageSlots? = null, // M4 performance spike, GPU_SLOTS only
++) {
+     internal val progress = Animatable(1f)
+ 
+     internal var room by mutableStateOf(RoomTransition.rest(ArtworkPalette.NEUTRAL))
+@@ -94,7 +99,8 @@ class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
+         prepJob?.cancel()
+         prepJob = scope.launch {
+             // Bake the pre-masked bitmaps of every layer the transition will draw, then start in one frame.
+-            repeat(2) {
++            // GPU spike modes need no bake: their masks are drawn by the GPU.
++            if (StageSpike.mode == StageRenderMode.PREMASK) repeat(2) {
+                 val missing = plannedLayers(owner, stage).filter { it !in premasks }
+                 if (missing.isEmpty()) return@repeat
+                 val baked = withContext(ArtworkEnvironmentResolver.worker) {
+@@ -102,7 +108,7 @@ class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
+                 }
+                 premasks.putAll(baked)
+             }
+-            withContext(NonCancellable) { commit(owner, roomPalette, stage) }
++            withContext(NonCancellable) { commit(owner, roomPalette, stage, stageSize) }
+         }
+     }
+ 
+@@ -119,7 +125,7 @@ class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
+         return (start + listOfNotNull(stage)).distinct()
+     }
+ 
+-    private suspend fun commit(owner: String, roomPalette: ArtworkPalette, stage: StageEntry?) {
++    private suspend fun commit(owner: String, roomPalette: ArtworkPalette, stage: StageEntry?, stageSize: IntSize) {
+         if (owner == activeOwner && !stageChanges(owner, stage) && roomPalette.sameRoomAs(room.target)) return
+         animJob?.cancel()
+         val p = progress.value
+@@ -140,6 +146,7 @@ class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
+             return
+         }
+         // Progress, layers and room change before the next frame, so the transition starts from the visible state.
++        if (nextBlend != null) slots?.assign(nextBlend.weights(0f).map { it.first }, stageSize)
+         progress.snapTo(0f)
+         blend = nextBlend
+         room = nextRoom
+@@ -182,10 +189,23 @@ class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
+         if (blend == null) release(premasks.keys.toList())
+     }
+ 
++    internal fun disposeSpike() {
++        slots?.release()
++        StageShader.clear()
++    }
++
+     /** Stage of [owner]: pre-masked layers added with [BlendMode.Plus] during a transition, else image plus DstIn mask. */
+     internal fun DrawScope.drawStage(owner: String) {
+         val running = blend
+-        if (owner == activeOwner && running != null) {
++        if (StageSpike.ablate == "nostage") return
++        if (StageSpike.mode == StageRenderMode.GPU_SHADER) {
++            val layers = if (owner == activeOwner && running != null) running.weights(progress.value) else listOfNotNull(rest[owner]?.let { it to 1f })
++            with(StageShader) { drawStage(layers) }
++            return
++        }
++        if (owner == activeOwner && running != null && slots != null) {
++            with(slots) { drawWeighted(running.weights(progress.value)) }
++        } else if (owner == activeOwner && running != null) {
+             val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
+             for ((entry, w) in running.weights(progress.value)) {
+                 val image = premasks[entry] ?: continue
+@@ -201,8 +221,13 @@ class EnvironmentHost internal constructor(private val scope: CoroutineScope) {
+ @Composable
+ fun rememberEnvironmentHost(): EnvironmentHost {
+     val scope = rememberCoroutineScope()
+-    val host = remember { EnvironmentHost(scope) }
++    val graphics = LocalGraphicsContext.current
++    val density = LocalDensity.current
++    val host = remember {
++        EnvironmentHost(scope, if (StageSpike.mode == StageRenderMode.GPU_SLOTS) StageSlots(graphics, density) else null)
++    }
+     val context = LocalContext.current
++    DisposableEffect(host) { onDispose { host.disposeSpike() } }
+     DisposableEffect(host, context) {
+         val callbacks = object : ComponentCallbacks2 {
+             override fun onTrimMemory(level: Int) {
+diff --git a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StagePainting.kt b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StagePainting.kt
+index 5d41134..a5365d8 100644
+--- a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StagePainting.kt
++++ b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StagePainting.kt
+@@ -80,27 +80,33 @@ internal object StagePainting {
+         val argb = scrim.toArgbInt()
+         canvas.drawRect(0f, 0f, w, h, Paint().apply {
+             isDither = true
+-            shader = LinearGradient(
+-                0f, 0f, w, 0f,
+-                IntArray(SCRIM_STOPS.size) { withAlpha(argb, strength * SCRIM_FACTOR[it]) },
+-                SCRIM_STOPS,
+-                Shader.TileMode.CLAMP,
+-            )
++            shader = scrimShader(argb, strength, w)
+         })
+         canvas.drawRect(0f, 0f, w, h, Paint().apply {
+             isDither = true
+             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+-            shader = LinearGradient(
+-                0f, 0f, 0f, h,
+-                IntArray(MASK_STOPS.size) { withAlpha(0xFF000000.toInt(), MASK_ALPHA[it]) },
+-                MASK_STOPS,
+-                Shader.TileMode.CLAMP,
+-            )
++            shader = maskShader(h)
+         })
+         return out
+     }
+ 
+-    private fun Color.toArgbInt(): Int =
++    /** Text scrim as a platform shader, [w] pixels wide (used by [premask] and the GPU spike). */
++    fun scrimShader(argb: Int, strength: Float, w: Float): Shader = LinearGradient(
++        0f, 0f, w, 0f,
++        IntArray(SCRIM_STOPS.size) { withAlpha(argb, strength * SCRIM_FACTOR[it]) },
++        SCRIM_STOPS,
++        Shader.TileMode.CLAMP,
++    )
++
++    /** Alpha mask as a platform shader, [h] pixels high, scaled by [weight] (used by [premask] and the GPU spike). */
++    fun maskShader(h: Float, weight: Float = 1f): Shader = LinearGradient(
++        0f, 0f, 0f, h,
++        IntArray(MASK_STOPS.size) { withAlpha(0xFF000000.toInt(), weight * MASK_ALPHA[it]) },
++        MASK_STOPS,
++        Shader.TileMode.CLAMP,
++    )
++
++    fun Color.toArgbInt(): Int =
+         ((alpha * 255).roundToInt() shl 24) or ((red * 255).roundToInt() shl 16) or ((green * 255).roundToInt() shl 8) or (blue * 255).roundToInt()
+ 
+     private fun withAlpha(argb: Int, a: Float): Int = ((a * 255).roundToInt().coerceIn(0, 255) shl 24) or (argb and 0xFFFFFF)
+diff --git a/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StageGpu.kt b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StageGpu.kt
+new file mode 100644
+index 0000000..ea31237
+--- /dev/null
++++ b/core/designsystem/src/main/kotlin/com/plexcinema/core/designsystem/environment/StageGpu.kt
+@@ -0,0 +1,155 @@
++package com.plexcinema.core.designsystem.environment
++
++import android.graphics.BitmapShader
++import android.graphics.ComposeShader
++import android.graphics.Matrix
++import android.graphics.Paint
++import android.graphics.PorterDuff
++import android.graphics.RectF
++import android.graphics.Shader
++import android.util.Log
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.layer.CompositingStrategy
++import androidx.compose.ui.graphics.GraphicsContext
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.layer.GraphicsLayer
++import androidx.compose.ui.graphics.layer.drawLayer
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.IntSize
++import androidx.compose.ui.unit.LayoutDirection
++import com.plexcinema.core.designsystem.environment.StagePainting.toArgbInt
++import com.plexcinema.domain.artwork.ArtworkPalette
++import com.plexcinema.domain.artwork.StageBlend
++import kotlin.math.roundToInt
++
++/*
++ * M4 performance spike (not a product decision). Two GPU alternatives to the CPU pre-masked bitmaps:
++ *
++ * - GPU_SLOTS:  the M4 proposal. Three fixed GPU layers (render targets at source resolution) are
++ *               recorded once per scene with image + scrim + DstIn mask and added with BlendMode.Plus.
++ * - GPU_SHADER: no intermediate buffer at all. Image, scrim, weights and DstIn mask are one shader tree,
++ *               drawn in a single pass straight onto the room (no stage offscreen layer).
++ *
++ * Selected per process on a device with `setprop debug.plexflix.stage slots|shader` (anything else: M4
++ * reference). `setprop debug.plexflix.hwscene 1` additionally keeps the scene images as hardware bitmaps
++ * (GPU modes only: the CPU pre-masking cannot read hardware bitmaps).
++ */
++internal enum class StageRenderMode { PREMASK, GPU_SLOTS, GPU_SHADER }
++
++internal object StageSpike {
++    val mode: StageRenderMode
++    val hardwareScenes: Boolean
++
++    /** Cost breakdown only: `debug.plexflix.ablate noroom|nostage` leaves the room or the stage out. */
++    val ablate: String
++
++    init {
++        mode = when (systemProperty("debug.plexflix.stage")) {
++            "slots" -> StageRenderMode.GPU_SLOTS
++            "shader" -> StageRenderMode.GPU_SHADER
++            else -> StageRenderMode.PREMASK
++        }
++        hardwareScenes = mode != StageRenderMode.PREMASK && systemProperty("debug.plexflix.hwscene") == "1"
++        ablate = systemProperty("debug.plexflix.ablate")
++        Log.i(ArtworkEnvironmentResolver.TAG, "stage mode=$mode hardwareScenes=$hardwareScenes ablate=$ablate")
++    }
++
++    private fun systemProperty(key: String): String = runCatching {
++        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as String
++    }.getOrDefault("")
++}
++
++/** GPU_SLOTS: fixed layers, one per drawn stage layer, never created or destroyed during a transition. */
++internal class StageSlots(private val graphics: GraphicsContext, private val density: Density) {
++    private val layers = Array(StageBlend.MAX_LAYERS) {
++        graphics.createGraphicsLayer().apply {
++            compositingStrategy = CompositingStrategy.Offscreen // DstIn must only cut this layer
++            blendMode = BlendMode.Plus
++            pivotOffset = Offset.Zero
++        }
++    }
++    private val content = arrayOfNulls<StageEntry>(layers.size)
++
++    private fun slotOf(entry: StageEntry): Int = content.indexOfFirst { it === entry }
++
++    /** Records every entry of [entries] that has no slot yet into a slot no longer needed. Main thread. */
++    fun assign(entries: Collection<StageEntry>, stage: IntSize) {
++        for (entry in entries) {
++            if (slotOf(entry) >= 0) continue
++            val free = content.indices.firstOrNull { content[it] == null || content[it] !in entries } ?: continue
++            record(free, entry, stage)
++        }
++    }
++
++    private fun record(slot: Int, entry: StageEntry, stage: IntSize) {
++        val scene = entry.scene
++        val src = StagePainting.sourceRect(scene.bitmap, stage)
++        val size = IntSize(src.width(), src.height())
++        layers[slot].record(density, LayoutDirection.Ltr, size) {
++            drawImage(scene.image, srcOffset = IntOffset(src.left, src.top), srcSize = size, dstSize = size)
++            drawRect(StagePainting.scrimBrush(entry.scrim, ArtworkPalette.stageScrimStrength(scene.palette.contrastClass), this.size.width))
++            drawRect(StagePainting.maskBrush(this.size.height), blendMode = BlendMode.DstIn)
++        }
++        content[slot] = entry
++    }
++
++    /** Adds the weighted slots (inside the stage's offscreen layer, like the pre-masked bitmaps). */
++    fun DrawScope.drawWeighted(weights: List<Pair<StageEntry, Float>>) {
++        for ((entry, w) in weights) {
++            val slot = slotOf(entry)
++            if (slot < 0 || w <= 0f) continue
++            val layer = layers[slot]
++            layer.alpha = w
++            layer.scaleX = size.width / layer.size.width
++            layer.scaleY = size.height / layer.size.height
++            drawLayer(layer)
++        }
++    }
++
++    fun release() = layers.forEach(graphics::releaseGraphicsLayer)
++}
++
++/** GPU_SHADER: the whole stage as one shader tree, drawn with SrcOver directly onto the room. Main thread. */
++internal object StageShader {
++    private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG or Paint.ANTI_ALIAS_FLAG)
++    private val mask = HashMap<Int, Shader>(2)
++
++    /** Image with scrim, mapped onto the stage; cached per entry and stage size (bounded). */
++    private val pictures = object : LinkedHashMap<Pair<StageEntry, IntSize>, Shader>(8, .75f, true) {
++        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<StageEntry, IntSize>, Shader>?) = size > 4
++    }
++
++    private fun picture(entry: StageEntry, stage: IntSize): Shader = pictures.getOrPut(entry to stage) {
++        val bitmap = entry.scene.bitmap
++        val src = StagePainting.sourceRect(bitmap, stage)
++        val w = stage.width.toFloat()
++        val h = stage.height.toFloat()
++        val image = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
++            setLocalMatrix(Matrix().apply { setRectToRect(RectF(src), RectF(0f, 0f, w, h), Matrix.ScaleToFit.FILL) })
++        }
++        val strength = ArtworkPalette.stageScrimStrength(entry.scene.palette.contrastClass)
++        ComposeShader(image, StagePainting.scrimShader(entry.scrim.toArgbInt(), strength, w), PorterDuff.Mode.SRC_OVER)
++    }
++
++    fun DrawScope.drawStage(layers: List<Pair<StageEntry, Float>>) {
++        val stage = IntSize(size.width.roundToInt(), size.height.roundToInt())
++        if (stage.width <= 0 || stage.height <= 0) return
++        val visible = layers.filter { it.second > 0f }
++        if (visible.isEmpty()) return
++        // The layer weight is folded into its mask (DstIn), the layers are added (Plus): sum of w_i * mask * picture_i.
++        val masked = if (visible.size == 1 && visible[0].second >= 1f) {
++            ComposeShader(picture(visible[0].first, stage), mask.getOrPut(stage.height) { StagePainting.maskShader(size.height) }, PorterDuff.Mode.DST_IN)
++        } else {
++            visible.map { (entry, w) -> ComposeShader(picture(entry, stage), StagePainting.maskShader(size.height, w), PorterDuff.Mode.DST_IN) as Shader }
++                .reduce { acc, s -> ComposeShader(acc, s, PorterDuff.Mode.ADD) }
++        }
++        paint.shader = masked
++        drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
++        paint.shader = null
++    }
++
++    fun clear() = pictures.clear()
++}

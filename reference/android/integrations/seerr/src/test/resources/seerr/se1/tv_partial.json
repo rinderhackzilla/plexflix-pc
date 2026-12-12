@@ -1,0 +1,81 @@
+{
+ "id": 200731,
+ "name": "Liebe im Spektrum",
+ "voteAverage": 7.9,
+ "voteCount": 51,
+ "genres": [
+  {
+   "name": "Dokumentarfilm"
+  },
+  {
+   "name": "Reality"
+  }
+ ],
+ "contentRatings": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "rating": "12"
+   }
+  ]
+ },
+ "seasons": [
+  {
+   "seasonNumber": 1,
+   "name": "Staffel 1",
+   "episodeCount": 6,
+   "airDate": "2022-05-18"
+  },
+  {
+   "seasonNumber": 2,
+   "name": "Staffel 2",
+   "episodeCount": 7,
+   "airDate": "2024-01-19"
+  },
+  {
+   "seasonNumber": 3,
+   "name": "Staffel 3",
+   "episodeCount": 7,
+   "airDate": "2025-04-02"
+  },
+  {
+   "seasonNumber": 4,
+   "name": "Staffel 4",
+   "episodeCount": 7,
+   "airDate": "2026-04-01"
+  }
+ ],
+ "mediaInfo": {
+  "status": 4,
+  "seasons": [
+   {
+    "seasonNumber": 1,
+    "status": 1
+   },
+   {
+    "seasonNumber": 2,
+    "status": 1
+   },
+   {
+    "seasonNumber": 3,
+    "status": 1
+   },
+   {
+    "seasonNumber": 4,
+    "status": 5
+   }
+  ],
+  "requests": [
+   {
+    "status": 5,
+    "is4k": false,
+    "seasons": [
+     {
+      "seasonNumber": 4,
+      "status": 5
+     }
+    ]
+   }
+  ]
+ }
+}

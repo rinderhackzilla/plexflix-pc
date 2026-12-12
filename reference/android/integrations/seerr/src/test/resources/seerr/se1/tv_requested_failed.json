@@ -1,0 +1,46 @@
+{
+ "id": 308007,
+ "name": "The Altruists",
+ "voteAverage": 6.614,
+ "voteCount": 22,
+ "genres": [
+  {
+   "name": "Krimi"
+  },
+  {
+   "name": "Drama"
+  }
+ ],
+ "contentRatings": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "rating": "12"
+   }
+  ]
+ },
+ "seasons": [
+  {
+   "seasonNumber": 1,
+   "name": "Miniserie",
+   "episodeCount": 8,
+   "airDate": "2026-11-19"
+  }
+ ],
+ "mediaInfo": {
+  "status": 2,
+  "seasons": [],
+  "requests": [
+   {
+    "status": 4,
+    "is4k": false,
+    "seasons": [
+     {
+      "seasonNumber": 1,
+      "status": 2
+     }
+    ]
+   }
+  ]
+ }
+}

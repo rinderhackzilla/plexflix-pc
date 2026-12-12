@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Joe 2026-12-07: the window starts in the app's dark start gradient instead of the grey system default,
+         so there is no grey screen before the first Compose frame. -->
+    <style name="Theme.Plexflix" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@drawable/window_loading_background</item>
+        <item name="android:colorBackground">@color/ic_launcher_background</item>
+    </style>
+</resources>

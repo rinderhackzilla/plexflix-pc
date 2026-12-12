@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            M0 Chromatic Velvet measurement harness. Debug variant only, no launcher entry.
+            android.permission.DUMP limits callers to the adb shell and the system.
+        -->
+        <activity
+            android:name="com.plexcinema.debug.chromatic.ChromaticSpikeActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity="com.plexcinema.tv.m0spike" />
+    </application>
+
+</manifest>

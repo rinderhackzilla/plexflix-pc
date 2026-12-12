@@ -1,0 +1,44 @@
+{
+ "id": 339650,
+ "name": "The Day",
+ "overview": "Police stumble upon a bank robbery mid-heist, and the criminals barricade themselves inside. A hostage negotiator battles time and mounting pressure to save the hostages during a tense siege.",
+ "backdropPath": "/eZwajFwwsEK8PyntRm6x1VMjZw4.jpg",
+ "firstAirDate": "2026-12-31",
+ "voteAverage": 0,
+ "voteCount": 0,
+ "genres": [
+  {
+   "name": "Drama"
+  },
+  {
+   "name": "Krimi"
+  }
+ ],
+ "contentRatings": {
+  "results": []
+ },
+ "seasons": [
+  {
+   "seasonNumber": 1,
+   "name": "Staffel 1",
+   "episodeCount": 8,
+   "airDate": "2026-12-31"
+  }
+ ],
+ "mediaInfo": {
+  "status": 3,
+  "seasons": [],
+  "requests": [
+   {
+    "status": 2,
+    "is4k": false,
+    "seasons": [
+     {
+      "seasonNumber": 1,
+      "status": 2
+     }
+    ]
+   }
+  ]
+ }
+}

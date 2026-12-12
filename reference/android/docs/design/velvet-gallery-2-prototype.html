@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="velvet">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plexflix – Velvet Gallery 2.0 · Vollständige Designpräsentation (D2)</title>
+<style>
+  /* ===== THEME TOKENS (THEMES-001 · 4 klar unterscheidbare Presets) ===== */
+  :root, [data-theme="velvet"] {
+    --bg: #050507;
+    --surface: #100F14;
+    --surface-elev: #1C1924;
+    --surface-glass: rgba(16, 15, 20, 0.90);
+    --primary: #E11D48;
+    --primary-bright: #FB7185;
+    --secondary: #F59E0B;
+    --on-primary: #FFFFFF;
+    --text-primary: #FAFAFA;
+    --text-secondary: #B4B4BE;
+    --text-muted: #9A9AA6;
+    --border-subtle: rgba(255, 255, 255, 0.11);
+    --focus-ring: #FB7185;
+    --hero-tint: rgba(225, 29, 72, 0.18);
+  }
+  [data-theme="sapphire"] {
+    --bg: #050914;
+    --surface: #0E1629;
+    --surface-elev: #192642;
+    --surface-glass: rgba(14, 22, 41, 0.90);
+    --primary: #2563EB;
+    --primary-bright: #60A5FA;
+    --secondary: #38BDF8;
+    --on-primary: #FFFFFF;
+    --text-primary: #F8FAFC;
+    --text-secondary: #A8B8CE;
+    --text-muted: #8FA3BF;
+    --border-subtle: rgba(148, 163, 184, 0.18);
+    --focus-ring: #60A5FA;
+    --hero-tint: rgba(37, 99, 235, 0.24);
+  }
+  [data-theme="emerald"] {
+    --bg: #040B08;
+    --surface: #0D1915;
+    --surface-elev: #162B23;
+    --surface-glass: rgba(13, 25, 21, 0.90);
+    --primary: #10B981;
+    --primary-bright: #34D399;
+    --secondary: #D4AF37;
+    --on-primary: #031A12;
+    --text-primary: #F4FAF7;
+    --text-secondary: #A6C4B7;
+    --text-muted: #8EB3A3;
+    --border-subtle: rgba(110, 231, 183, 0.16);
+    --focus-ring: #34D399;
+    --hero-tint: rgba(16, 185, 129, 0.20);
+  }
+  [data-theme="amethyst"] {
+    --bg: #090612;
+    --surface: #161026;
+    --surface-elev: #251C3D;
+    --surface-glass: rgba(22, 16, 38, 0.90);
+    --primary: #9333EA;
+    --primary-bright: #C084FC;
+    --secondary: #F472B6;
+    --on-primary: #FFFFFF;
+    --text-primary: #FAF7FF;
+    --text-secondary: #C2B8D9;
+    --text-muted: #A79AC4;
+    --border-subtle: rgba(192, 132, 252, 0.18);
+    --focus-ring: #C084FC;
+    --hero-tint: rgba(147, 51, 234, 0.24);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #09090c;
+    color: #f4f4f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 20px 28px;
+    gap: 12px;
+  }
+  body.headless {
+    padding: 0;
+    gap: 0;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  body.headless .po-bar,
+  body.headless .hint-footer { display: none !important; }
+  body.headless .tv-stage {
+    max-width: 1280px;
+    width: 1280px;
+    height: 720px;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* ===== PO REVIEW BAR ===== */
+  .po-bar {
+    width: 100%;
+    max-width: 1280px;
+    background: #141419;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+  }
+  .po-bar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .po-label { color: #b4b4be; font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; margin-right: 4px; }
+  .po-btn {
+    background: #1f1f27;
+    color: #f4f4f5;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 140ms ease, border-color 140ms ease;
+  }
+  .po-btn:hover { background: #2a2a35; }
+  .po-btn.active { border-color: var(--focus-ring); background: rgba(255,255,255,0.1); color: #fff; font-weight: 600; }
+  .swatch-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  /* ===== 16:9 FIRE TV VIEWPORT (1280x720) ===== */
+  .tv-stage {
+    position: relative;
+    width: 100%;
+    max-width: 1280px;
+    aspect-ratio: 16 / 9;
+    background: var(--bg);
+    color: var(--text-primary);
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    transition: background 220ms ease, color 220ms ease;
+  }
+
+  /* ===== SIDEBAR ===== */
+  .sidebar {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: 72px;
+    background: linear-gradient(90deg, var(--surface-glass) 0%, rgba(0,0,0,0.22) 100%);
+    border-right: 1px solid transparent;
+    z-index: 30;
+    padding: 20px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition: width 180ms cubic-bezier(0.2, 0.8, 0.2, 1), background 180ms ease, border-color 180ms ease;
+  }
+  .sidebar.hidden { display: none; }
+  .sidebar.expanded {
+    width: 248px;
+    background: var(--surface-glass);
+    border-right-color: var(--border-subtle);
+    backdrop-filter: blur(12px);
+  }
+  .brand-row { display: flex; align-items: center; gap: 10px; padding: 4px 10px 14px; min-height: 40px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: var(--primary); color: var(--on-primary);
+    font-weight: 800; font-size: 14px;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .brand-name { font-weight: 700; letter-spacing: 0.12em; font-size: 13px; color: var(--text-primary); opacity: 0; white-space: nowrap; }
+  .sidebar.expanded .brand-name { opacity: 1; }
+  .nav-sep { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: var(--text-muted); padding: 10px 12px 4px; opacity: 0; white-space: nowrap; }
+  .sidebar.expanded .nav-sep { opacity: 1; }
+  .nav-item {
+    position: relative;
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 12px; border-radius: 10px;
+    color: var(--text-secondary);
+    font-size: 13.5px; font-weight: 500;
+    cursor: pointer; border: 2px solid transparent;
+    background: transparent; text-align: left; width: 100%;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+  .nav-item .icon { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; font-size: 15px; }
+  .nav-item .lbl { opacity: 0; white-space: nowrap; }
+  .sidebar.expanded .nav-item .lbl { opacity: 1; }
+  .nav-item.selected { background: color-mix(in srgb, var(--surface-elev) 75%, transparent); color: var(--text-primary); }
+  .nav-item.selected::before {
+    content: ""; position: absolute; left: 2px; top: 8px; bottom: 8px;
+    width: 3px; border-radius: 3px; background: var(--primary);
+  }
+  .nav-item:hover, .nav-item:focus-visible, .nav-item.demo-focused {
+    outline: none;
+    background: var(--surface-elev);
+    border-color: var(--focus-ring);
+    color: var(--text-primary);
+  }
+  .sidebar-spacer { flex: 1; }
+
+  /* ===== MAIN VIEWPORT ===== */
+  .main-view {
+    position: absolute; inset: 0;
+    padding-left: 72px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .main-view.fullbleed { padding-left: 0; }
+  .main-view::-webkit-scrollbar { display: none; }
+  .screen { display: none; min-height: 100%; }
+  .screen.active { display: block; }
+
+  /* ===== HERO STAGE ===== */
+  .hero {
+    position: relative;
+    height: 360px;
+    padding: 34px 48px 26px 28px;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    background:
+      radial-gradient(ellipse at 74% 28%, var(--hero-tint), transparent 62%),
+      linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 44%, transparent 100%),
+      linear-gradient(0deg, var(--bg) 0%, transparent 45%),
+      linear-gradient(135deg, #2d1b2c 0%, #151b2f 48%, #351d24 100%);
+  }
+  .hero.detail-hero { height: 420px; }
+  .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--primary-bright); margin-bottom: 6px; }
+  .hero-title { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 10px; max-width: 580px; }
+  .meta-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text-secondary); font-size: 13px; font-weight: 500; margin-bottom: 12px; }
+  .chip {
+    background: var(--surface-elev); border: 1px solid var(--border-subtle);
+    color: var(--text-primary); font-size: 11.5px; font-weight: 600;
+    padding: 8px 12px; border-radius: 8px; letter-spacing: 0.03em;
+  }
+  .chip.accent { color: var(--secondary); border-color: color-mix(in srgb, var(--secondary) 40%, transparent); }
+  .synopsis { max-width: 530px; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); margin-bottom: 18px; }
+
+  /* ===== BUTTONS (KEIN GLOW – PRÄZISER 2px RING) ===== */
+  .btn-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .btn-primary, .btn-secondary {
+    border-radius: 999px; padding: 10px 22px; font-size: 13.5px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    transition: background 140ms ease, transform 90ms ease;
+    border: 2px solid transparent;
+  }
+  .btn-primary { background: var(--primary); color: var(--on-primary); }
+  .btn-primary:hover, .btn-primary:focus-visible, .btn-primary.demo-focused {
+    background: var(--primary);
+    filter: brightness(1.08);
+    outline: 2px solid #FFFFFF;
+    outline-offset: 2px;
+  }
+  .btn-secondary { background: var(--surface-glass); color: var(--text-primary); border-color: var(--border-subtle); }
+  .btn-secondary:hover, .btn-secondary:focus-visible, .btn-secondary.demo-focused {
+    background: var(--surface-elev); border-color: var(--focus-ring); outline: none;
+  }
+  .btn-primary.demo-pressed { transform: scale(0.97); filter: brightness(0.9); outline: 2px solid #FFFFFF; outline-offset: 2px; }
+
+  /* ===== SECTIONS & CARDS ===== */
+  .section { padding: 14px 44px 18px 28px; }
+  .section-title { font-size: 17px; font-weight: 600; margin-bottom: 12px; color: var(--text-primary); }
+  .cw-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .cw-card { cursor: pointer; outline: none; }
+  .cw-thumb {
+    position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden;
+    background: var(--surface); border: 2px solid var(--border-subtle);
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 150ms ease;
+  }
+  .cw-card:hover .cw-thumb, .cw-card:focus-visible .cw-thumb, .cw-card.demo-focused .cw-thumb {
+    transform: scale(1.03); border-color: var(--focus-ring); z-index: 2;
+  }
+  .cw-art { position: absolute; inset: 0; }
+  .cw-scrim { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,0.78) 0%, transparent 55%); }
+  .progress-track { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 3px; border-radius: 3px; background: rgba(255,255,255,0.24); overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--primary-bright); }
+  .card-meta { padding-top: 7px; }
+  .card-title { font-size: 13px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ===== HOCHDICHTES POSTER-RASTER (6 / 7 / 8 SPALTEN) ===== */
+  .poster-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px 14px; }
+  .poster-grid.cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 16px; }
+  .poster-grid.cols-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 16px 14px; }
+  .poster-grid.cols-8 { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px 12px; }
+  .poster-card { cursor: pointer; outline: none; min-width: 0; }
+  .poster-img {
+    position: relative; aspect-ratio: 2 / 3; border-radius: 9px; overflow: hidden;
+    background: var(--surface); border: 2px solid var(--border-subtle);
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 150ms ease;
+    will-change: transform;
+  }
+  /* Isolierte Fokus-Vergrößerung: KEIN Nachbar-Shift, Text bleibt ruhig! */
+  .poster-card:hover .poster-img, .poster-card:focus-visible .poster-img, .poster-card.demo-focused .poster-img {
+    transform: scale(1.04);
+    border-color: var(--focus-ring);
+    z-index: 4;
+  }
+  .poster-badge {
+    position: absolute; top: 8px; right: 8px;
+    background: rgba(5,5,7,0.88); color: var(--secondary);
+    border: 1px solid rgba(255,255,255,0.18);
+    font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 6px;
+  }
+
+  /* ===== LIBRARY HEADER + LIBRARY-001 FILTER & A-Z BAR ===== */
+  .screen-header { padding: 24px 44px 12px 28px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .screen-title-row { display: flex; align-items: center; gap: 12px; }
+  .screen-title-icon {
+    width: 36px; height: 36px; border-radius: 9px;
+    background: var(--surface-elev); border: 1px solid var(--border-subtle);
+    color: var(--primary-bright); display: grid; place-items: center; font-size: 18px;
+  }
+  .screen-title { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
+  .library-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .filter-pill {
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    color: var(--text-secondary); font-size: 12px; font-weight: 500;
+    padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .filter-pill.active { background: var(--surface-elev); border-color: var(--primary); color: var(--text-primary); font-weight: 600; }
+  .filter-pill:hover { border-color: var(--focus-ring); color: var(--text-primary); }
+  .library-body { display: grid; grid-template-columns: 1fr 34px; gap: 12px; padding: 6px 20px 24px 28px; align-items: start; }
+  .az-rail {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    border-radius: 10px; padding: 10px 6px;
+    font-size: 11px; font-weight: 600; color: var(--text-muted);
+  }
+  .az-rail span { width: 22px; height: 17px; display: grid; place-items: center; border-radius: 4px; }
+  .az-rail span.active { background: var(--primary); color: var(--on-primary); }
+
+  /* ===== PLAYER SCREEN (VELVET GALLERY 2.0 TOKENS) ===== */
+  .player-stage {
+    position: relative; width: 100%; height: 720px;
+    background:
+      radial-gradient(ellipse at 52% 38%, rgba(62, 42, 68, 0.45), transparent 60%),
+      linear-gradient(180deg, rgba(5,5,7,0.82) 0%, transparent 26%, transparent 60%, rgba(5,5,7,0.92) 100%),
+      linear-gradient(135deg, #1b1726 0%, #272030 45%, #12151f 100%);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 30px 48px 34px;
+  }
+  .player-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .player-sub-box {
+    align-self: center;
+    background: rgba(5, 5, 7, 0.78);
+    color: #FAFAFA;
+    font-size: 20px; font-weight: 500;
+    padding: 10px 20px; border-radius: 8px;
+    margin-bottom: 18px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .player-hud { display: flex; flex-direction: column; gap: 14px; }
+  .timeline-row { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .timeline-bar { flex: 1; height: 6px; border-radius: 6px; background: rgba(255,255,255,0.22); position: relative; }
+  .timeline-fill { width: 59%; height: 100%; border-radius: 6px; background: var(--primary-bright); position: relative; }
+  .timeline-knob { position: absolute; right: -7px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; border: 2px solid var(--primary); }
+  .player-controls { display: flex; justify-content: space-between; align-items: center; }
+
+  /* ===== SETTINGS-001 (2-SPALTEN) + SETTINGS-002 ===== */
+  .settings-layout { display: grid; grid-template-columns: 230px 1fr; gap: 20px; padding: 10px 44px 24px 28px; }
+  .cat-rail { display: flex; flex-direction: column; gap: 6px; }
+  .cat-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 10px;
+    background: var(--surface); border: 2px solid transparent;
+    color: var(--text-secondary); font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
+  }
+  .cat-item.selected { background: var(--surface-elev); border-color: var(--primary); color: var(--text-primary); font-weight: 600; }
+  .theme-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .theme-card {
+    background: var(--surface); border: 2px solid var(--border-subtle);
+    border-radius: 12px; padding: 12px; cursor: pointer; text-align: left;
+  }
+  .theme-card.active { border-color: var(--primary-bright); background: var(--surface-elev); }
+  .theme-preview {
+    height: 40px; border-radius: 7px; padding: 8px 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.12);
+  }
+  .theme-dots { display: flex; gap: 5px; }
+  .theme-dots span { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .settings-list { display: flex; flex-direction: column; gap: 8px; }
+  .settings-row {
+    background: var(--surface); border: 2px solid var(--border-subtle);
+    border-radius: 11px; padding: 10px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .settings-row-left { display: flex; align-items: center; gap: 12px; }
+  .lib-icon-box {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: var(--surface-elev); border: 1px solid var(--border-subtle);
+    color: var(--primary-bright); display: grid; place-items: center; font-size: 16px;
+  }
+  .mini-btn {
+    background: var(--surface-elev); color: var(--text-primary);
+    border: 2px solid var(--border-subtle); border-radius: 8px;
+    padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .mini-btn.pinned { color: var(--primary-bright); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+
+  /* ===== 4-THEME VERGLEICH (2x2 GRID) ===== */
+  .compare-grid { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 16px; padding: 14px 44px 24px 28px; height: 630px; }
+  .theme-tile {
+    border-radius: 14px; padding: 18px 20px; border: 1px solid rgba(255,255,255,0.14);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .tile-btn-row { display: flex; gap: 10px; align-items: center; }
+  .tile-btn { border-radius: 999px; padding: 8px 16px; font-size: 12.5px; font-weight: 600; border: 2px solid transparent; }
+  .tile-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.2); overflow: hidden; margin-top: 10px; }
+
+  /* ===== FOCUS MATRIX (D-PAD ZUSTÄNDE) ===== */
+  .focus-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 12px 44px 24px 28px; }
+  .focus-col {
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 16px;
+  }
+
+  /* ===== UX-007 FULLSCREEN SCREENSAVER ===== */
+  .screensaver-stage {
+    position: relative; width: 100%; height: 720px;
+    background:
+      radial-gradient(ellipse at 68% 32%, rgba(245, 158, 11, 0.24), transparent 55%),
+      radial-gradient(ellipse at 25% 20%, rgba(225, 29, 72, 0.22), transparent 60%),
+      linear-gradient(0deg, rgba(5,5,7,0.88) 0%, transparent 40%),
+      linear-gradient(135deg, #2b1d15 0%, #1b1726 52%, #0e1724 100%);
+    display: flex; align-items: flex-end; padding: 52px 56px;
+  }
+  .screensaver-title { font-size: 46px; font-weight: 700; letter-spacing: -0.02em; color: #FAFAFA; }
+
+  /* ===== DETAIL EXTRAS & MODAL ===== */
+  .cast-row { display: flex; gap: 14px; }
+  .cast-card { background: var(--surface); border: 2px solid var(--border-subtle); border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; min-width: 195px; }
+  .cast-avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--surface-elev); display: grid; place-items: center; font-weight: 700; color: var(--primary-bright); font-size: 13px; }
+  .tabs { display: flex; gap: 10px; margin-bottom: 14px; }
+  .tab { padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface); color: var(--text-secondary); border: 2px solid var(--border-subtle); cursor: pointer; }
+  .tab.selected { background: var(--surface-elev); color: var(--text-primary); border-color: var(--primary); }
+  .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.74); z-index: 50; display: none; place-items: center; }
+  .modal-backdrop.open { display: grid; }
+  .modal-panel { width: 540px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 24px; }
+  .icon-picker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+  .icon-opt { background: var(--bg); border: 2px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; align-items: center; gap: 10px; color: var(--text-primary); font-size: 12.5px; font-weight: 500; }
+  .icon-opt:hover { background: var(--surface-elev); border-color: var(--focus-ring); }
+  .hint-footer { width: 100%; max-width: 1280px; font-size: 12px; color: #b4b4be; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+</style>
+</head>
+<body>
+
+  <!-- PO REVIEW BAR -->
+  <div class="po-bar">
+    <div class="po-bar-group">
+      <span class="po-label">Theme:</span>
+      <button class="po-btn active" data-set-theme="velvet"><span class="swatch-dot" style="background:#E11D48"></span>Velvet Gallery</button>
+      <button class="po-btn" data-set-theme="sapphire"><span class="swatch-dot" style="background:#2563EB"></span>Midnight Sapphire</button>
+      <button class="po-btn" data-set-theme="emerald"><span class="swatch-dot" style="background:#10B981"></span>Emerald Noir</button>
+      <button class="po-btn" data-set-theme="amethyst"><span class="swatch-dot" style="background:#9333EA"></span>Royal Amethyst</button>
+    </div>
+    <div class="po-bar-group">
+      <span class="po-label">Ansicht:</span>
+      <button class="po-btn active" data-set-screen="home">Home</button>
+      <button class="po-btn" data-set-screen="library">Mediathek (7er-Raster)</button>
+      <button class="po-btn" data-set-screen="movie">Filmdetail</button>
+      <button class="po-btn" data-set-screen="series">Seriendetail</button>
+      <button class="po-btn" data-set-screen="player">Player</button>
+      <button class="po-btn" data-set-screen="settings">Settings + Icons</button>
+      <button class="po-btn" data-set-screen="themes">4-Theme-Vergleich</button>
+      <button class="po-btn" data-set-screen="focus">Fokus-System</button>
+      <button class="po-btn" data-set-screen="screensaver">UX-007 Screensaver</button>
+      <button class="po-btn" id="toggleSidebarBtn">Sidebar: Zu</button>
+    </div>
+  </div>
+
+  <!-- 16:9 TV STAGE -->
+  <div class="tv-stage">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar" onmouseenter="setSidebar(true)" onmouseleave="setSidebar(false)">
+      <div class="brand-row"><div class="brand-mark">P</div><div class="brand-name">PLEXFLIX</div></div>
+      <button class="nav-item selected" data-nav="home"><span class="icon">⌂</span><span class="lbl">Home</span></button>
+      <button class="nav-item" data-nav="library"><span class="icon">⌕</span><span class="lbl">Suche</span></button>
+      <div class="nav-sep">MEDIATHEKEN</div>
+      <button class="nav-item" data-nav="library" data-lib-nav="7"><span class="icon" id="sb-icon-7">🎬</span><span class="lbl">4K</span></button>
+      <button class="nav-item" data-nav="library" data-lib-nav="1"><span class="icon" id="sb-icon-1">🎞</span><span class="lbl">Filme</span></button>
+      <button class="nav-item" data-nav="series" data-lib-nav="5"><span class="icon" id="sb-icon-5">✦</span><span class="lbl">Anime</span></button>
+      <button class="nav-item" data-nav="series" data-lib-nav="2"><span class="icon" id="sb-icon-2">📺</span><span class="lbl">Serien</span></button>
+      <button class="nav-item" data-nav="settings" data-lib-nav="9"><span class="icon" id="sb-icon-9">♪</span><span class="lbl">Musik</span></button>
+      <div class="sidebar-spacer"></div>
+      <button class="nav-item" data-nav="settings"><span class="icon">⚙</span><span class="lbl">Einstellungen</span></button>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-view" id="mainView">
+
+      <!-- 1. HOME -->
+      <section class="screen active" id="screen-home">
+        <div class="hero">
+          <div class="eyebrow">WEITERSCHAUEN</div>
+          <h1 class="hero-title">Other Mommy</h1>
+          <div class="meta-line">
+            <span>2026</span><span>·</span><span>93 Min</span><span>·</span><span>Horror</span>
+            <span class="chip">1080p</span><span class="chip accent">DD+</span><span class="chip">Direct Play</span>
+          </div>
+          <p class="synopsis">Ein junges Mädchen, Bela, bildet eine Beziehung mit einer unheimlichen Entität in ihrem Haus, die unheimlich aussieht wie ihre eigene Mutter.</p>
+          <div class="btn-row">
+            <button class="btn-primary demo-focused" onclick="showScreen('player')">▶ Fortsetzen · Noch 38 Min</button>
+            <button class="btn-secondary" onclick="showScreen('movie')">Details</button>
+          </div>
+        </div>
+        <div class="section">
+          <div class="section-title">Weiterschauen</div>
+          <div class="cw-row">
+            <div class="cw-card" tabindex="0" onclick="showScreen('movie')"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#421f30,#14131c)"></div><div class="cw-scrim"></div><div class="progress-track"><div class="progress-fill" style="width:59%"></div></div></div><div class="card-meta"><div class="card-title">Other Mommy</div><div class="card-sub">Noch 38 Min</div></div></div>
+            <div class="cw-card" tabindex="0" onclick="showScreen('series')"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#1d2f4a,#101420)"></div><div class="cw-scrim"></div><div class="progress-track"><div class="progress-fill" style="width:24%"></div></div></div><div class="card-meta"><div class="card-title">Classroom of the Elite</div><div class="card-sub">S1 E1 · Noch 19 Min</div></div></div>
+            <div class="cw-card" tabindex="0" onclick="showScreen('series')"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#482d16,#161318)"></div><div class="cw-scrim"></div><div class="progress-track"><div class="progress-fill" style="width:22%"></div></div></div><div class="card-meta"><div class="card-title">Dragon Ball Z Kai</div><div class="card-sub">S1 E100 · Noch 18 Min</div></div></div>
+            <div class="cw-card" tabindex="0" onclick="showScreen('series')"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#1e3b30,#111618)"></div><div class="cw-scrim"></div><div class="progress-track"><div class="progress-fill" style="width:12%"></div></div></div><div class="card-meta"><div class="card-title">Sweetpea</div><div class="card-sub">S2 E1 · Folge #2.1</div></div></div>
+          </div>
+        </div>
+        <div class="section">
+          <div class="section-title">Highlights aus deiner Mediathek</div>
+          <div class="poster-grid cols-7">
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#301e3c,#12101a)"><span class="poster-badge">4K</span></div><div class="card-meta"><div class="card-title">Avengers: Endgame</div><div class="card-sub">2019 · Action</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1c2b3d,#0f131b)"><span class="poster-badge">HDR10</span></div><div class="card-meta"><div class="card-title">Harry Potter IV</div><div class="card-sub">2005 · Familie</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#3a1e24,#141016)"></div><div class="card-meta"><div class="card-title">Cyberpunk: Edgerunners</div><div class="card-sub">2022 · Anime</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1e332b,#0f1614)"></div><div class="card-meta"><div class="card-title">Death Note</div><div class="card-sub">2006 · Anime</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#362b19,#15120f)"><span class="poster-badge">EDITION</span></div><div class="card-meta"><div class="card-title">Dune: Part Two</div><div class="card-sub">2024 · Sci-Fi</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#25223a,#111019)"></div><div class="card-meta"><div class="card-title">Adolescence</div><div class="card-sub">2025 · Krimi</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1c323a,#0f1518)"></div><div class="card-meta"><div class="card-title">Interstellar</div><div class="card-sub">2014 · Sci-Fi</div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. LIBRARY (NEUE COVER-DICHTE 6 / 7 / 8 SPALTEN + LIBRARY-001) -->
+      <section class="screen" id="screen-library">
+        <div class="screen-header">
+          <div>
+            <div class="eyebrow">PLEX MEDIATHEK · HOHE COVER-DICHTE (+2 COVER/ZEILE)</div>
+            <div class="screen-title-row">
+              <div class="screen-title-icon" id="lib-hdr-icon-1">🎞</div>
+              <h1 class="screen-title">Filme</h1>
+              <span class="chip">80 Einträge</span>
+            </div>
+          </div>
+          <div class="library-toolbar">
+            <span class="filter-pill active">Sortierung: A–Z</span>
+            <span class="filter-pill">Filter: Alle</span>
+            <button class="filter-pill" data-cols="6" onclick="setGridCols(6)">6 Spalten (+1)</button>
+            <button class="filter-pill active" data-cols="7" onclick="setGridCols(7)">7 Spalten (+2 · 1080p)</button>
+            <button class="filter-pill" data-cols="8" onclick="setGridCols(8)">8 Spalten (+3 · 4K)</button>
+          </div>
+        </div>
+        <div class="library-body">
+          <div class="poster-grid cols-7" id="libraryGrid">
+            <div class="poster-card demo-focused" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#3b1d2e,#110f17)"><span class="poster-badge">4K</span></div><div class="card-meta"><div class="card-title">Avengers: Infinity War</div><div class="card-sub">2018 · Action</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#222d42,#0f131c)"><span class="poster-badge">4K</span></div><div class="card-meta"><div class="card-title">Avengers: Endgame</div><div class="card-sub">2019 · Action</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1f3138,#0f1519)"></div><div class="card-meta"><div class="card-title">2 Fast 2 Furious</div><div class="card-sub">2003 · Action</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#2b2438,#110f19)"></div><div class="card-meta"><div class="card-title">2 Guns</div><div class="card-sub">2013 · Thriller</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#3b231d,#161110)"></div><div class="card-meta"><div class="card-title">3 Engel für Charlie</div><div class="card-sub">2000 · Action</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1d3328,#0e1613)"><span class="poster-badge">HDR10</span></div><div class="card-meta"><div class="card-title">Dune: Part Two</div><div class="card-sub">2024 · Sci-Fi</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#382a18,#14120f)"></div><div class="card-meta"><div class="card-title">Interstellar</div><div class="card-sub">2014 · Sci-Fi</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#28203b,#110f19)"></div><div class="card-meta"><div class="card-title">Harry Potter III</div><div class="card-sub">2004 · Familie</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1c2b3d,#0f131b)"><span class="poster-badge">4K</span></div><div class="card-meta"><div class="card-title">Harry Potter IV</div><div class="card-sub">2005 · Familie</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#361c22,#140f13)"></div><div class="card-meta"><div class="card-title">Harry Potter VI</div><div class="card-sub">2009 · Familie</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1e3330,#0f1615)"></div><div class="card-meta"><div class="card-title">Other Mommy</div><div class="card-sub">2026 · Horror</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#302719,#14120e)"></div><div class="card-meta"><div class="card-title">Blade Runner 2049</div><div class="card-sub">2017 · Sci-Fi</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#21263b,#10111a)"></div><div class="card-meta"><div class="card-title">Inception</div><div class="card-sub">2010 · Thriller</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#361f29,#151014)"></div><div class="card-meta"><div class="card-title">The Batman</div><div class="card-sub">2022 · Krimi</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#1c3024,#0e1511)"></div><div class="card-meta"><div class="card-title">Oppenheimer</div><div class="card-sub">2023 · Drama</div></div></div>
+            <div class="poster-card" tabindex="0"><div class="poster-img" style="background:linear-gradient(160deg,#2c2238,#12101a)"></div><div class="card-meta"><div class="card-title">00 Schneider</div><div class="card-sub">1994 · Komödie</div></div></div>
+          </div>
+          <!-- LIBRARY-001 Alphabetleiste rechts -->
+          <div class="az-rail" title="LIBRARY-001 Alphabet-Sprungleiste (vorgemerkt)">
+            <span>#</span><span class="active">A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span><span>G</span><span>H</span><span>I</span><span>J</span><span>K</span><span>L</span><span>M</span><span>N</span><span>O</span><span>P</span><span>R</span><span>S</span><span>T</span><span>U</span><span>V</span><span>W</span><span>Z</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. MOVIE DETAIL -->
+      <section class="screen" id="screen-movie">
+        <div class="hero detail-hero">
+          <div class="eyebrow">FILMDETAILS</div>
+          <h1 class="hero-title">Other Mommy</h1>
+          <div class="meta-line">
+            <span>2026</span><span>·</span><span>93 Min</span><span>·</span><span>Horror</span>
+            <span class="chip">1080p H.264</span><span class="chip accent">E-AC-3 (DD+)</span><span class="chip">Deutsch (Extern)</span>
+          </div>
+          <p class="synopsis">Ein junges Mädchen, Bela, bildet eine Beziehung mit einer unheimlichen Entität in ihrem Haus, die unheimlich aussieht wie ihre eigene Mutter.</p>
+          <div class="btn-row">
+            <button class="btn-primary demo-focused" onclick="showScreen('player')">▶ Fortsetzen (59 %)</button>
+            <button class="btn-secondary">↺ Von vorne</button>
+          </div>
+        </div>
+        <div class="section">
+          <div class="eyebrow" style="color:var(--text-secondary)">BESETZUNG</div>
+          <div class="cast-row">
+            <div class="cast-card"><div class="cast-avatar">EB</div><div><div class="card-title">Elena Berger</div><div class="card-sub">Bela</div></div></div>
+            <div class="cast-card"><div class="cast-avatar">MK</div><div><div class="card-title">Miriam Koch</div><div class="card-sub">Mutter</div></div></div>
+            <div class="cast-card"><div class="cast-avatar">TL</div><div><div class="card-title">Thomas Lindner</div><div class="card-sub">Vater</div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. SERIES DETAIL -->
+      <section class="screen" id="screen-series">
+        <div class="hero" style="height:320px">
+          <div class="eyebrow">SERIE · ANIME</div>
+          <h1 class="hero-title">Dragon Ball Z Kai</h1>
+          <div class="meta-line"><span>2009</span><span>·</span><span>2 Staffeln</span><span>·</span><span>Action · Animation</span><span class="chip accent">S1 E100 · 22 %</span></div>
+          <div class="btn-row">
+            <button class="btn-primary demo-focused" onclick="showScreen('player')">▶ Fortsetzen · S1 E100</button>
+            <button class="btn-secondary">Staffeln</button>
+          </div>
+        </div>
+        <div class="section">
+          <div class="eyebrow" style="color:var(--text-secondary)">BESETZUNG & STAFFELN</div>
+          <div class="tabs" style="margin-top:8px">
+            <button class="tab selected">Staffel 1</button>
+            <button class="tab">Staffel 2</button>
+          </div>
+          <div class="cw-row">
+            <div class="cw-card demo-focused" tabindex="0"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#482d16,#161318)"></div><div class="cw-scrim"></div><div class="progress-track"><div class="progress-fill" style="width:22%"></div></div></div><div class="card-meta"><div class="card-title">E100 · Ein neuer Anfang</div><div class="card-sub">24 Min · Noch 18 Min</div></div></div>
+            <div class="cw-card" tabindex="0"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#2a2138,#13111c)"></div><div class="cw-scrim"></div></div><div class="card-meta"><div class="card-title">E101 · Das Turnier beginnt</div><div class="card-sub">24 Min</div></div></div>
+            <div class="cw-card" tabindex="0"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#1d2e3d,#11151d)"></div><div class="cw-scrim"></div></div><div class="card-meta"><div class="card-title">E102 · Verborgene Kraft</div><div class="card-sub">24 Min</div></div></div>
+            <div class="cw-card" tabindex="0"><div class="cw-thumb"><div class="cw-art" style="background:linear-gradient(135deg,#1d362c,#111618)"></div><div class="cw-scrim"></div></div><div class="card-meta"><div class="card-title">E103 · Entscheidung</div><div class="card-sub">24 Min</div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. PLAYER (VELVET GALLERY 2.0 THEME TOKENS) -->
+      <section class="screen" id="screen-player">
+        <div class="player-stage">
+          <div class="player-top">
+            <div>
+              <div class="eyebrow">DIRECT PLAY · MEDIA3 SURFACEVIEW</div>
+              <div style="font-size:24px;font-weight:700">Other Mommy</div>
+            </div>
+            <div class="btn-row">
+              <span class="chip">1080p H.264</span>
+              <span class="chip accent">DD+ 5.1 (Echo Studio)</span>
+              <span class="chip">UT: Deutsch (Extern)</span>
+            </div>
+          </div>
+
+          <div class="player-sub-box">„Bela, komm zurück ins Wohnzimmer – es wird spät.“</div>
+
+          <div class="player-hud">
+            <div class="timeline-row">
+              <span>54:43</span>
+              <div class="timeline-bar"><div class="timeline-fill"><div class="timeline-knob"></div></div></div>
+              <span>1:33:03</span>
+            </div>
+            <div class="player-controls">
+              <div class="btn-row">
+                <button class="btn-primary demo-focused">❚❚ Pause</button>
+                <button class="btn-secondary">↺ −10 s</button>
+                <button class="btn-secondary">↻ +30 s</button>
+              </div>
+              <div class="btn-row">
+                <button class="btn-secondary">♪ Audio & Untertitel</button>
+                <button class="btn-secondary">ℹ Wiedergabe-Info</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. SETTINGS (SETTINGS-001 7 KATEGORIEN + THEMES-001 + SETTINGS-002) -->
+      <section class="screen" id="screen-settings">
+        <div class="screen-header">
+          <div>
+            <div class="eyebrow">EINSTELLUNGEN · SETTINGS-001 & SETTINGS-002</div>
+            <h1 class="screen-title">Darstellung, Themes & Mediatheken</h1>
+          </div>
+          <span class="chip accent">7-Kategorien-Zielstruktur</span>
+        </div>
+        <div class="settings-layout">
+          <div class="cat-rail">
+            <button class="cat-item">👤 Konto & Plex-Server</button>
+            <button class="cat-item selected">🎨 Darstellung & Themes</button>
+            <button class="cat-item">🗂 Mediatheken & Icons</button>
+            <button class="cat-item">▶ Wiedergabe</button>
+            <button class="cat-item">♪ Audio & Untertitel</button>
+            <button class="cat-item">✦ Seerr / Entdecken</button>
+            <button class="cat-item">🛠 Entwicklerdiagnose</button>
+          </div>
+          <div>
+            <div class="section-title" style="font-size:15px">Theme-Preset (THEMES-001 · direkt sichtbar)</div>
+            <div class="theme-grid">
+              <button class="theme-card active" data-set-theme="velvet">
+                <div class="theme-preview" style="background:#050507"><div class="theme-dots"><span style="background:#100F14"></span><span style="background:#E11D48"></span><span style="background:#F59E0B"></span></div><span class="chip">Aktiv</span></div>
+                <div class="card-title">Velvet Gallery</div><div class="card-sub">Standard · Crimson</div>
+              </button>
+              <button class="theme-card" data-set-theme="sapphire">
+                <div class="theme-preview" style="background:#050914"><div class="theme-dots"><span style="background:#0E1629"></span><span style="background:#2563EB"></span><span style="background:#38BDF8"></span></div></div>
+                <div class="card-title">Midnight Sapphire</div><div class="card-sub">Nachtblau · Saphir</div>
+              </button>
+              <button class="theme-card" data-set-theme="emerald">
+                <div class="theme-preview" style="background:#040B08"><div class="theme-dots"><span style="background:#0D1915"></span><span style="background:#10B981"></span><span style="background:#D4AF37"></span></div></div>
+                <div class="card-title">Emerald Noir</div><div class="card-sub">Smaragd · Gold</div>
+              </button>
+              <button class="theme-card" data-set-theme="amethyst">
+                <div class="theme-preview" style="background:#090612"><div class="theme-dots"><span style="background:#161026"></span><span style="background:#9333EA"></span><span style="background:#F472B6"></span></div></div>
+                <div class="card-title">Royal Amethyst</div><div class="card-sub">Amethyst · Rosé</div>
+              </button>
+            </div>
+
+            <div class="section-title" style="font-size:15px">Mediatheken verwalten (Pinning & SETTINGS-002 Icons per Plex-ID)</div>
+            <div class="settings-list">
+              <div class="settings-row"><div class="settings-row-left"><div class="lib-icon-box" id="set-icon-7">🎬</div><div><div class="card-title">4K</div><div class="card-sub">Plex-ID #7 · movie</div></div></div><div class="btn-row"><button class="mini-btn" onclick="openIconPicker('7','4K')">Icon wählen</button><button class="mini-btn pinned">Angepinnt ✓</button></div></div>
+              <div class="settings-row"><div class="settings-row-left"><div class="lib-icon-box" id="set-icon-1">🎞</div><div><div class="card-title">Filme</div><div class="card-sub">Plex-ID #1 · movie</div></div></div><div class="btn-row"><button class="mini-btn" onclick="openIconPicker('1','Filme')">Icon wählen</button><button class="mini-btn pinned">Angepinnt ✓</button></div></div>
+              <div class="settings-row"><div class="settings-row-left"><div class="lib-icon-box" id="set-icon-5">✦</div><div><div class="card-title">Anime</div><div class="card-sub">Plex-ID #5 · show</div></div></div><div class="btn-row"><button class="mini-btn" onclick="openIconPicker('5','Anime')">Icon wählen</button><button class="mini-btn pinned">Angepinnt ✓</button></div></div>
+              <div class="settings-row"><div class="settings-row-left"><div class="lib-icon-box" id="set-icon-2">📺</div><div><div class="card-title">Serien</div><div class="card-sub">Plex-ID #2 · show</div></div></div><div class="btn-row"><button class="mini-btn" onclick="openIconPicker('2','Serien')">Icon wählen</button><button class="mini-btn pinned">Angepinnt ✓</button></div></div>
+              <div class="settings-row"><div class="settings-row-left"><div class="lib-icon-box" id="set-icon-9">♪</div><div><div class="card-title">Musik</div><div class="card-sub">Plex-ID #9 · artist (nicht in Weiterschauen)</div></div></div><div class="btn-row"><button class="mini-btn" onclick="openIconPicker('9','Musik')">Icon wählen</button><button class="mini-btn pinned">Angepinnt ✓</button></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. ALLE 4 THEME-PRESETS IM DIREKTEN VERGLEICH -->
+      <section class="screen" id="screen-themes">
+        <div class="screen-header">
+          <div>
+            <div class="eyebrow">THEMES-001 · DIREKTVERGLEICH</div>
+            <h1 class="screen-title">Alle vier Theme-Presets im Überblick</h1>
+          </div>
+          <span class="chip">Spürbare Canvas-, Surface- & Akzent-Differenzierung</span>
+        </div>
+        <div class="compare-grid">
+          <!-- Velvet Gallery -->
+          <div class="theme-tile" style="background:radial-gradient(ellipse at 85% 20%,rgba(225,29,72,0.22),transparent 60%),#050507;color:#FAFAFA">
+            <div>
+              <div style="font-size:11.5px;font-weight:700;letter-spacing:0.12em;color:#FB7185">STANDARD-PRESET</div>
+              <div style="font-size:24px;font-weight:700;margin:4px 0">Velvet Gallery</div>
+              <div style="font-size:12.5px;color:#B4B4BE">Canvas #050507 · Surface #100F14 · Crimson #E11D48 · Amber #F59E0B</div>
+            </div>
+            <div>
+              <div class="tile-btn-row">
+                <span class="tile-btn" style="background:#E11D48;color:#FFF;outline:2px solid #FFF;outline-offset:2px">▶ Fortsetzen</span>
+                <span class="tile-btn" style="background:#1C1924;color:#FAFAFA;border-color:#FB7185">Details</span>
+                <span class="chip" style="background:#100F14;color:#F59E0B;border-color:rgba(245,158,11,0.4)">4K HDR10</span>
+              </div>
+              <div class="tile-bar"><div style="width:64%;height:100%;background:#FB7185"></div></div>
+            </div>
+          </div>
+          <!-- Midnight Sapphire -->
+          <div class="theme-tile" style="background:radial-gradient(ellipse at 85% 20%,rgba(37,99,235,0.26),transparent 60%),#050914;color:#F8FAFC">
+            <div>
+              <div style="font-size:11.5px;font-weight:700;letter-spacing:0.12em;color:#60A5FA">PRESET 2</div>
+              <div style="font-size:24px;font-weight:700;margin:4px 0">Midnight Sapphire</div>
+              <div style="font-size:12.5px;color:#A8B8CE">Canvas #050914 · Surface #0E1629 · Sapphire #2563EB · Cyan #38BDF8</div>
+            </div>
+            <div>
+              <div class="tile-btn-row">
+                <span class="tile-btn" style="background:#2563EB;color:#FFF;outline:2px solid #FFF;outline-offset:2px">▶ Fortsetzen</span>
+                <span class="tile-btn" style="background:#192642;color:#F8FAFC;border-color:#60A5FA">Details</span>
+                <span class="chip" style="background:#0E1629;color:#38BDF8;border-color:rgba(56,189,248,0.4)">4K HDR10</span>
+              </div>
+              <div class="tile-bar"><div style="width:64%;height:100%;background:#60A5FA"></div></div>
+            </div>
+          </div>
+          <!-- Emerald Noir -->
+          <div class="theme-tile" style="background:radial-gradient(ellipse at 85% 20%,rgba(16,185,129,0.22),transparent 60%),#040B08;color:#F4FAF7">
+            <div>
+              <div style="font-size:11.5px;font-weight:700;letter-spacing:0.12em;color:#34D399">PRESET 3</div>
+              <div style="font-size:24px;font-weight:700;margin:4px 0">Emerald Noir</div>
+              <div style="font-size:12.5px;color:#A6C4B7">Canvas #040B08 · Surface #0D1915 · Emerald #10B981 · Gold #D4AF37</div>
+            </div>
+            <div>
+              <div class="tile-btn-row">
+                <span class="tile-btn" style="background:#10B981;color:#031A12;outline:2px solid #FFF;outline-offset:2px">▶ Fortsetzen</span>
+                <span class="tile-btn" style="background:#162B23;color:#F4FAF7;border-color:#34D399">Details</span>
+                <span class="chip" style="background:#0D1915;color:#D4AF37;border-color:rgba(212,175,55,0.4)">4K HDR10</span>
+              </div>
+              <div class="tile-bar"><div style="width:64%;height:100%;background:#34D399"></div></div>
+            </div>
+          </div>
+          <!-- Royal Amethyst -->
+          <div class="theme-tile" style="background:radial-gradient(ellipse at 85% 20%,rgba(147,51,234,0.26),transparent 60%),#090612;color:#FAF7FF">
+            <div>
+              <div style="font-size:11.5px;font-weight:700;letter-spacing:0.12em;color:#C084FC">PRESET 4</div>
+              <div style="font-size:24px;font-weight:700;margin:4px 0">Royal Amethyst</div>
+              <div style="font-size:12.5px;color:#C2B8D9">Canvas #090612 · Surface #161026 · Amethyst #9333EA · Rosé #F472B6</div>
+            </div>
+            <div>
+              <div class="tile-btn-row">
+                <span class="tile-btn" style="background:#9333EA;color:#FFF;outline:2px solid #FFF;outline-offset:2px">▶ Fortsetzen</span>
+                <span class="tile-btn" style="background:#251C3D;color:#FAF7FF;border-color:#C084FC">Details</span>
+                <span class="chip" style="background:#161026;color:#F472B6;border-color:rgba(244,114,182,0.4)">4K HDR10</span>
+              </div>
+              <div class="tile-bar"><div style="width:64%;height:100%;background:#C084FC"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. D-PAD FOKUSZUSTÄNDE (OHNE GLOW) -->
+      <section class="screen" id="screen-focus">
+        <div class="screen-header">
+          <div>
+            <div class="eyebrow">INTERAKTIONSSYSTEM · FIRE TV FERNBEDIENUNG</div>
+            <h1 class="screen-title">Fokuszustände (Präziser 2 dp Ring · Kein Glow)</h1>
+          </div>
+          <span class="chip accent">Idle · Selected · Focused · Pressed</span>
+        </div>
+        <div class="focus-grid">
+          <div class="focus-col">
+            <div class="eyebrow">1. IDLE (RUHEZUSTAND)</div>
+            <button class="btn-primary">▶ Fortsetzen</button>
+            <button class="btn-secondary">Details</button>
+            <div class="poster-card" style="width:128px"><div class="poster-img" style="background:linear-gradient(160deg,#301e3c,#12101a)"></div><div class="card-meta"><div class="card-title">Dune: Part Two</div><div class="card-sub">1 dp Haarlinie · 1.00×</div></div></div>
+          </div>
+          <div class="focus-col">
+            <div class="eyebrow">2. SELECTED (AKTIV)</div>
+            <button class="tab selected" style="align-self:flex-start">Staffel 1 (Aktiv)</button>
+            <div class="nav-item selected" style="border-radius:10px"><span class="icon">🎬</span><span>4K (Aktive Route)</span></div>
+            <div class="card-sub">3 dp Akzentindikator links + SurfaceElevated, ruhiger als D-Pad-Fokus.</div>
+          </div>
+          <div class="focus-col">
+            <div class="eyebrow">3. FOCUSED (D-PAD)</div>
+            <button class="btn-primary demo-focused">▶ Fortsetzen</button>
+            <button class="btn-secondary demo-focused">Details</button>
+            <div class="poster-card demo-focused" style="width:128px"><div class="poster-img" style="background:linear-gradient(160deg,#301e3c,#12101a)"></div><div class="card-meta"><div class="card-title">Dune: Part Two</div><div class="card-sub">2 dp Kontur · Bild 1.04×</div></div></div>
+          </div>
+          <div class="focus-col">
+            <div class="eyebrow">4. PRESSED (CENTER)</div>
+            <button class="btn-primary demo-pressed">▶ Fortsetzen</button>
+            <div class="card-sub">Kurzes taktiles Feedback (0.98× für 80 ms) + sofortige Aktion. Kein Farb-Glow, kein Text-Zittern, kein Nachbar-Shift.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. UX-007 FULLSCREEN RECOMMENDATION SCREENSAVER -->
+      <section class="screen" id="screen-screensaver">
+        <div class="screensaver-stage">
+          <div class="screensaver-title">Dune: Part Two</div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- MODAL: SETTINGS-002 ICON PICKER -->
+    <div class="modal-backdrop" id="iconModal" onclick="if(event.target===this) closeIconPicker()">
+      <div class="modal-panel">
+        <div class="eyebrow">SETTINGS-002 · MEDIATHEK-ICON</div>
+        <h2 style="font-size:20px;margin-bottom:4px" id="pickerTitle">Icon für 4K wählen</h2>
+        <div class="card-sub">Gespeichert über stabile Plex-librarySectionId (überlebt Umbenennung & Neustart)</div>
+        <div class="icon-picker-grid" id="pickerGrid"></div>
+        <div class="btn-row" style="justify-content:flex-end"><button class="btn-secondary" onclick="closeIconPicker()">Schließen</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint-footer">
+    <span>Velvet Gallery 2.0 · D2 Designpräsentation (rein konzeptionell – keine produktiven Codeänderungen)</span>
+    <span>Tipp: Nutze die Leiste oben für alle 9 Ansichten, 4 Themes, Sidebar-Toggle & 6/7/8-Spalten-Cover-Dichte.</span>
+  </div>
+
+<script>
+  const ICONS = [
+    { key: "AUTO", glyph: "↺", label: "Standard" },
+    { key: "UHD_4K", glyph: "🎬", label: "4K / Kino" },
+    { key: "FILM", glyph: "🎞", label: "Filmrolle" },
+    { key: "TV", glyph: "📺", label: "TV / Serie" },
+    { key: "ANIME", glyph: "✦", label: "Anime" },
+    { key: "MUSIC", glyph: "♪", label: "Musik" },
+    { key: "SCIFI", glyph: "🚀", label: "Sci-Fi" },
+    { key: "HORROR", glyph: "☽", label: "Horror" },
+    { key: "KIDS", glyph: "★", label: "Familie" },
+    { key: "DOCU", glyph: "◎", label: "Doku" },
+    { key: "COMEDY", glyph: "☺", label: "Komödie" },
+    { key: "FAV", glyph: "♥", label: "Favoriten" }
+  ];
+  const DEFAULT_BY_LIB = { "7": "🎬", "1": "🎞", "5": "✦", "2": "📺", "9": "♪" };
+  let sidebarPinnedOpen = false;
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll("[data-set-theme]").forEach(el => {
+      el.classList.toggle("active", el.getAttribute("data-set-theme") === theme);
+    });
+  }
+
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    const target = document.getElementById("screen-" + id);
+    if (target) target.classList.add("active");
+    document.querySelectorAll("[data-set-screen]").forEach(b => {
+      b.classList.toggle("active", b.getAttribute("data-set-screen") === id);
+    });
+    const isFullbleed = (id === "player" || id === "screensaver");
+    document.getElementById("sidebar").classList.toggle("hidden", isFullbleed);
+    document.getElementById("mainView").classList.toggle("fullbleed", isFullbleed);
+    if (!sidebarPinnedOpen) setSidebar(false);
+  }
+
+  function setSidebar(open) {
+    document.getElementById("sidebar").classList.toggle("expanded", open || sidebarPinnedOpen);
+  }
+
+  function setGridCols(cols) {
+    const grid = document.getElementById("libraryGrid");
+    if (!grid) return;
+    grid.className = "poster-grid cols-" + cols;
+    document.querySelectorAll("[data-cols]").forEach(b => {
+      b.classList.toggle("active", Number(b.getAttribute("data-cols")) === cols);
+    });
+  }
+
+  function openIconPicker(libId, libName) {
+    document.getElementById("pickerTitle").textContent = "Icon für „" + libName + "“ wählen (ID #" + libId + ")";
+    const grid = document.getElementById("pickerGrid");
+    grid.innerHTML = "";
+    ICONS.forEach(ic => {
+      const btn = document.createElement("button");
+      btn.className = "icon-opt";
+      btn.innerHTML = '<span class="glyph">' + ic.glyph + '</span><span>' + ic.label + '</span>';
+      btn.onclick = () => {
+        const chosen = ic.key === "AUTO" ? DEFAULT_BY_LIB[libId] : ic.glyph;
+        ["set-icon-", "sb-icon-", "lib-hdr-icon-"].forEach(prefix => {
+          const el = document.getElementById(prefix + libId);
+          if (el) el.textContent = chosen;
+        });
+        closeIconPicker();
+      };
+      grid.appendChild(btn);
+    });
+    document.getElementById("iconModal").classList.add("open");
+  }
+  function closeIconPicker() { document.getElementById("iconModal").classList.remove("open"); }
+
+  document.querySelectorAll("[data-set-theme]").forEach(btn => btn.addEventListener("click", () => setTheme(btn.getAttribute("data-set-theme"))));
+  document.querySelectorAll("[data-set-screen]").forEach(btn => btn.addEventListener("click", () => showScreen(btn.getAttribute("data-set-screen"))));
+  document.querySelectorAll("[data-nav]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("selected"));
+      btn.classList.add("selected");
+      showScreen(btn.getAttribute("data-nav"));
+    });
+  });
+  document.getElementById("toggleSidebarBtn").addEventListener("click", (e) => {
+    sidebarPinnedOpen = !sidebarPinnedOpen;
+    e.target.textContent = sidebarPinnedOpen ? "Sidebar: Offen" : "Sidebar: Zu";
+    e.target.classList.toggle("active", sidebarPinnedOpen);
+    setSidebar(sidebarPinnedOpen);
+  });
+
+  // URL-Parameter für direkte Ansichten & Headless-Screenshot-Rendering
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("headless") === "1") document.body.classList.add("headless");
+  if (params.get("theme")) setTheme(params.get("theme"));
+  if (params.get("screen")) showScreen(params.get("screen"));
+  if (params.get("cols")) setGridCols(Number(params.get("cols")));
+  if (params.get("sidebar") === "open") { sidebarPinnedOpen = true; setSidebar(true); }
+</script>
+</body>
+</html>

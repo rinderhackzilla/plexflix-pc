@@ -1,0 +1,56 @@
+# PLEX CINEMA – .gitignore
+
+# Gradle & Build Outputs
+.gradle/
+.kotlin/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+.cxx/
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.navigation/
+output.json
+
+# Local & Secret Configuration (NEVER commit credentials)
+local.properties
+*.keystore
+*.jks
+*.p12
+*.pem
+*.crt
+*.key
+.env
+.env.*
+*secrets*
+*credentials*
+plex_token*
+seerr_key*
+
+# Android / APK Artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Node / Desktop Prototype (Phase 3 if Web/Node is chosen)
+node_modules/
+dist/
+.vite/
+
+# Logs & Temp Files
+*.log
+*.tmp
+*.temp
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# VS Code
+.vscode/

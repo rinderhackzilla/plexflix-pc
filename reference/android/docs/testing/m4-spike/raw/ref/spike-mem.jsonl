@@ -1,0 +1,9 @@
+{"variant": "ref", "label": "home+5s", "t": 38.7, "pssKb": 227171, "graphicsKb": 79854, "nativeKb": 41356, "javaKb": 13624, "eglKb": null, "glKb": 79854}
+{"variant": "ref", "label": "home+25s", "t": 58.5, "pssKb": 215793, "graphicsKb": 78291, "nativeKb": 34620, "javaKb": 10744, "eglKb": null, "glKb": 78291}
+{"variant": "ref", "label": "home+65s", "t": 98.5, "pssKb": 218209, "graphicsKb": 98198, "nativeKb": 26832, "javaKb": 8988, "eglKb": null, "glKb": 98198}
+{"variant": "ref", "label": "after-8-changes", "t": 155.9, "pssKb": 240331, "graphicsKb": 102062, "nativeKb": 49904, "javaKb": 13024, "eglKb": null, "glKb": 102062}
+{"variant": "ref", "label": "after-fast10+1s", "t": 158.3, "pssKb": 228978, "graphicsKb": 102062, "nativeKb": 40564, "javaKb": 11000, "eglKb": null, "glKb": 102062}
+{"variant": "ref", "label": "idle+35s", "t": 193.7, "pssKb": 244280, "graphicsKb": 102062, "nativeKb": 52848, "javaKb": 14072, "eglKb": null, "glKb": 102062}
+{"variant": "ref", "label": "idle+95s", "t": 253.7, "pssKb": 232452, "graphicsKb": 102062, "nativeKb": 43468, "javaKb": 11932, "eglKb": null, "glKb": 102062}
+{"variant": "ref", "label": "idle+185s", "t": 343.7, "pssKb": 215967, "graphicsKb": 102062, "nativeKb": 30164, "javaKb": 10068, "eglKb": null, "glKb": 102062}
+{"variant": "ref", "label": "after-m4-cases", "t": 715.7, "pssKb": 214738, "graphicsKb": 99368, "nativeKb": 32776, "javaKb": 9908, "eglKb": null, "glKb": 99368}

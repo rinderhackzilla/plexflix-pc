@@ -1,0 +1,32 @@
+| Palette | Velvet | Variante | Farben | lowfreq p99 | lowfreq max | noise sd | Anteil gemischter 4x4-Bloecke |
+|---|---|---|---|---|---|---|---|
+| DISCOVER | plain | bakeddither | 553 | 0.08 | 0.15 | 0.50 | 100 % | n=3 identisch=True
+| DISCOVER | plain | bakedflat | 64 | 0.45 | 0.47 | 0.20 | 12 % | n=3 identisch=True
+| DISCOVER | plain | compose | 185 | 0.07 | 0.10 | 0.31 | 88 % | n=3 identisch=True
+| DISCOVER | plain | native | 185 | 0.07 | 0.10 | 0.31 | 88 % | n=3 identisch=True
+| DISCOVER | plain | nativeoff | 64 | 0.45 | 0.49 | 0.21 | 12 % | n=3 identisch=True
+| DISCOVER | veil | bakeddither | 2332 | 0.08 | 0.15 | 0.50 | 100 % | n=3 identisch=True
+| DISCOVER | veil | bakedflat | 818 | 0.44 | 0.47 | 0.24 | 16 % | n=3 identisch=True
+| DISCOVER | veil | compose | 1427 | 0.16 | 0.27 | 0.42 | 92 % | n=3 identisch=True
+| DISCOVER | veil | native | 1427 | 0.16 | 0.27 | 0.42 | 92 % | n=3 identisch=True
+| DISCOVER | veil | nativeoff | 829 | 0.52 | 0.89 | 0.26 | 18 % | n=3 identisch=True
+| MEDIATHEKEN | plain | bakeddither | 333 | 0.08 | 0.15 | 0.50 | 100 % | n=3 identisch=True
+| MEDIATHEKEN | plain | bakedflat | 43 | 0.43 | 0.44 | 0.25 | 8 % | n=3 identisch=True
+| MEDIATHEKEN | plain | compose | 105 | 0.07 | 0.10 | 0.36 | 81 % | n=3 identisch=True
+| MEDIATHEKEN | plain | native | 105 | 0.07 | 0.10 | 0.36 | 81 % | n=3 identisch=True
+| MEDIATHEKEN | plain | nativeoff | 43 | 0.43 | 0.47 | 0.25 | 8 % | n=3 identisch=True
+| MEDIATHEKEN | veil | bakeddither | 1061 | 0.08 | 0.15 | 0.50 | 100 % | n=3 identisch=True
+| MEDIATHEKEN | veil | bakedflat | 360 | 0.42 | 0.47 | 0.26 | 12 % | n=3 identisch=True
+| MEDIATHEKEN | veil | compose | 676 | 0.17 | 0.28 | 0.46 | 87 % | n=3 identisch=True
+| MEDIATHEKEN | veil | native | 676 | 0.17 | 0.28 | 0.46 | 87 % | n=3 identisch=True
+| MEDIATHEKEN | veil | nativeoff | 402 | 0.56 | 0.82 | 0.29 | 13 % | n=3 identisch=True
+| SINTEL | plain | bakeddither | 369 | 0.08 | 0.14 | 0.50 | 100 % | n=3 identisch=True
+| SINTEL | plain | bakedflat | 49 | 0.39 | 0.40 | 0.25 | 9 % | n=3 identisch=True
+| SINTEL | plain | compose | 116 | 0.10 | 0.13 | 0.36 | 100 % | n=3 identisch=True
+| SINTEL | plain | native | 116 | 0.10 | 0.13 | 0.36 | 100 % | n=3 identisch=True
+| SINTEL | plain | nativeoff | 49 | 0.41 | 0.44 | 0.25 | 9 % | n=3 identisch=True
+| SINTEL | veil | bakeddither | 1201 | 0.08 | 0.14 | 0.50 | 100 % | n=3 identisch=True
+| SINTEL | veil | bakedflat | 404 | 0.41 | 0.48 | 0.26 | 14 % | n=3 identisch=True
+| SINTEL | veil | compose | 1037 | 0.19 | 0.29 | 0.46 | 100 % | n=3 identisch=True
+| SINTEL | veil | native | 1037 | 0.19 | 0.29 | 0.46 | 100 % | n=3 identisch=True
+| SINTEL | veil | nativeoff | 488 | 0.56 | 0.84 | 0.29 | 15 % | n=3 identisch=True

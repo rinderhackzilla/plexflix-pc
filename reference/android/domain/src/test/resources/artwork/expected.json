@@ -1,0 +1,51 @@
+{
+ "teal-orange": {
+  "base": "#0C2B20",
+  "accent": "#113936",
+  "velvet": "#0B1B14",
+  "cls": "BALANCED",
+  "mode": "ARTWORK"
+ },
+ "bright": {
+  "base": "#142C2F",
+  "accent": "#173B46",
+  "velvet": "#111C1E",
+  "cls": "BRIGHT_ARTWORK",
+  "mode": "ARTWORK"
+ },
+ "dark": {
+  "base": "#191A2A",
+  "accent": "#23273F",
+  "velvet": "#0D0E16",
+  "cls": "HIGH_DARK",
+  "mode": "ARTWORK"
+ },
+ "grey": {
+  "base": "#17151A",
+  "accent": "#27252C",
+  "velvet": "#0E0D10",
+  "cls": "BRIGHT_ARTWORK",
+  "mode": "NEUTRAL"
+ },
+ "olive": {
+  "base": "#192E09",
+  "accent": "#1F3F06",
+  "velvet": "#131D0D",
+  "cls": "BRIGHT_ARTWORK",
+  "mode": "ARTWORK"
+ },
+ "red": {
+  "base": "#3E170B",
+  "accent": "#571D02",
+  "velvet": "#24110B",
+  "cls": "BALANCED",
+  "mode": "ARTWORK"
+ },
+ "noise": {
+  "base": "#1C2D14",
+  "accent": "#153F27",
+  "velvet": "#141D10",
+  "cls": "BRIGHT_ARTWORK",
+  "mode": "ARTWORK"
+ }
+}

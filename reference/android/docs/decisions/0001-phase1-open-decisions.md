@@ -1,0 +1,14 @@
+# Offene Entscheidungen (Phase 1 / M1)
+
+Dieses Dokument sammelt alle wesentlichen Produkt- und Architekturentscheidungen, die **nicht ohne Abstimmung mit dem Product Owner** getroffen werden dürfen. Sobald entschieden, wird das Ergebnis in [../../DECISIONS.md](../../DECISIONS.md) festgehalten.
+
+| ADR-ID | Thema | Optionen | Empfehlung | Benötigt für |
+| :--- | :--- | :--- | :--- | :--- |
+| **ADR-001** | **Fire TV Hardwaregeneration & `minSdk`** | A) `minSdk 28` (deckt Gen 1 `AFTKA` & Gen 2 `AFTKRT` ab)<br>B) `minSdk 30` (nur Gen 2 `AFTKRT`) | **`minSdk 28`** (auch wenn Gen 2 vorliegt, bleibt die App kompatibel zu beiden) | Phase 3 (Android-Setup) |
+| **ADR-002** | **Audio-/HDR-Priorität auf realem Signalweg** | A) Fokus auf DD+ Atmos & DV Profile 5/8<br>B) Zusätzlich TrueHD/DTS-HD-Passthrough-Optimierung (nur falls Gen 2 + eARC/AVR vorhanden) | Erst per ADB + PO-Angabe zu TV/AVR/Soundbar festlegen | Phase 5 (Playback) |
+| **ADR-003** | **Player-Engine-Basis** | A) Upstream AndroidX Media3<br>B) `amzn/media3-external-port` als direkte Basis oder Patch-Quelle | **Media3-Abstraktion in `:playback`**, Amazon-Port-Patches nach ADB-Gerätecheck prüfen | Phase 3 / 5 |
+| **ADR-004** | **ASS/SSA-Untertitel-Strategie im MVP** | A) Im MVP Text-Extraktion (Media3) + manueller Burn-in-Schalter über Plex-Transcoder<br>B) Spätere `libass`-Integration als Phase-5/Post-MVP-Ausbau | **Option A im MVP**, um Stabilität und 4K-DV/HDR-Performance nicht zu gefährden | Phase 5 (Playback) |
+| **ADR-005** | **Seerr-Authentifizierungsmodell** | A) Globaler `X-Api-Key` (einfach für Privathaushalt)<br>B) Plex-SSO pro Nutzer (`POST /api/v1/auth/plex` + Cookie)<br>C) `X-Api-Key` im MVP, Plex-SSO optional später | **Option C** (oder direkt B, falls mehrere Familienprofile mit getrennten Request-Quoten gewünscht sind) | Phase 4 (Seerr) |
+| **ADR-006** | **Desktop-Prototyp-Technologie (Phase 3A)** | A) Web-Prototyp (React + Vite + TypeScript, sofort auf lokalem Node 25 lauffähig)<br>B) Compose Multiplatform Desktop | **Option A** für schnelle visuelle & D-Pad-UX-Abstimmung | Phase 2 / 3A |
+| **ADR-007** | **Umgang mit Netzlaufwerk `V:\` für Android-Builds** | A) Direkt auf `X:\workspace\Plexflix` bauen (Risiko: langsame Gradle-Builds/SMB-Locks)<br>B) Projekt-Doku auf `V:\`, aktives Android-Build-Verzeichnis lokal auf SSD (`C:`/`D:`/`F:`) mit Git-Sync | **Build-Performance vor Phase 3 kurz testen**, bei SMB-Bremse lokal arbeiten & nach `V:` pushen/spiegeln | Phase 3 |
+| **ADR-008** | **Multi-User / Plex Home & Watchlist im MVP** | A) Single-Account-MVP (1 Plex-User, Profile später)<br>B) Plex-Home-Profilwechsel direkt im MVP; Plex Cloud Watchlist (`discover.provider.plex.tv`) vs. lokale Listen | **Single-Account im MVP v1.0**, Profilumschaltung in v1.1 (außer PO priorisiert sie für MVP) | Phase 2 (UX) & MVP |

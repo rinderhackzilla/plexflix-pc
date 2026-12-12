@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- XML cannot express private IP ranges: NetworkPolicyInterceptor (ADR-005) allows http:// only
+         for private addresses, localhost and .local on every request of the shared client. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

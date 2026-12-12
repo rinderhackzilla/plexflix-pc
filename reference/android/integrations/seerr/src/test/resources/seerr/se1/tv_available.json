@@ -1,0 +1,54 @@
+{
+ "id": 171802,
+ "name": "Blade Runner 2099",
+ "overview": "Cora, eine flüchtige Frau, die zur Blade Runnerin wurde, tut sich mit Olwen zusammen - einer sterbenden Replikantin -, um im wiederauferstandenen Los Angeles einen Flüchtigen aufzuspüren. Gemeinsam decken sie eine Wahrheit auf, die ihre zerbrechliche Stadt zu zerstören droht.",
+ "backdropPath": "/rACaCUxa8WAxkqdpZl0vGqBmIJg.jpg",
+ "firstAirDate": "2026-11-24",
+ "voteAverage": 6.2,
+ "voteCount": 135,
+ "genres": [
+  {
+   "name": "Sci-Fi & Fantasy"
+  },
+  {
+   "name": "Drama"
+  }
+ ],
+ "contentRatings": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "rating": "16"
+   }
+  ]
+ },
+ "seasons": [
+  {
+   "seasonNumber": 1,
+   "name": "Miniserie",
+   "episodeCount": 8,
+   "airDate": "2026-11-24"
+  }
+ ],
+ "mediaInfo": {
+  "status": 5,
+  "seasons": [
+   {
+    "seasonNumber": 1,
+    "status": 5
+   }
+  ],
+  "requests": [
+   {
+    "status": 5,
+    "is4k": false,
+    "seasons": [
+     {
+      "seasonNumber": 1,
+      "status": 5
+     }
+    ]
+   }
+  ]
+ }
+}
