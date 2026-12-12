@@ -27,7 +27,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 | PF-04 | German and English, wordmark, frosted navigation and artwork colors done. The five palettes are not documented in this repository. |
 | PF-05 | Sidebar, back, scroll and focus restoration, directional keys, context menu done. Exit confirmation open (see the [scope register](parity.md#unresolved-product-scope-decisions)). |
 | PF-06 | Hero with local fallback, Continue Watching, Recently Added and PMS recommendation hubs done. Trending hero, Android ranking and Discover rows need Stage 4 sources. |
-| PF-07 | Library overview, grids, paging, sort, genre, unwatched, alphabet, collections done. Library pins (migration 003) and hero trailer (playback) open. |
+| PF-07 | Library overview, grids, paging, sort, genre, unwatched, alphabet, collections done. Library pins (migration 004) and hero trailer (playback) open. |
 | PF-08 | Details, clear logos, expandable synopsis, badges, seasons, episodes, next-up, cast, extras, versions, similar, watched state done. Continue/restart follow playback. |
 | PF-09 | Person page with credits from the libraries done. Biography (Seerr) and trailers open. |
 | PF-10 | Done; live check S4. |
@@ -40,7 +40,7 @@ The [parity inventory](parity-inventory.md) has the detail per screen, function,
 
 - **Person credits (PF-09).** Credits use the section listing filtered by `actor={id}`, which current PMS versions support. To be checked against the owner's PMS (S8).
 - **Recommendation hubs.** Hubs whose identifier names continue watching, on deck or recently added are left out to avoid repeating Home rows. The identifiers on the owner's PMS still need a look (S1).
-- **Library pins (PF-07).** Android keeps pins per server and profile. Storing them needs a schema migration 003; planned once the Stage 1 database (schema 2) has passed L0–L5 on the owner's PC.
+- **Library pins (PF-07).** Android keeps pins per server and profile. Storing them needs a schema migration 004 (003 holds the saved Requests connection since 2026-12-12); planned once the Stage 1 database has passed L0–L5 on the owner's PC.
 - **Large libraries.** Grids load 60 items per page and keep loaded items in the DOM; cards outside the viewport skip layout and paint. Scrolling speed could not be measured here. Full virtualization follows if the owner's largest library still scrolls slowly in S2, because it would also change how scroll restoration and the alphabet jumps work.
 
 ## Verification

@@ -26,7 +26,7 @@
 | Profile gate with avatars and PIN (`PlexHomeUserScreens`) | PF-03 | Complete | Protected and managed profiles need a matching profile on the owner's account. |
 | Requests setup during onboarding, skippable (`OnboardingScreens`) | PF-01, PF-12 | Not started | Requests are connected in Settings > Connections ([Stage 4](stage-4.md)); the onboarding step is not built. |
 | Home (`HomeScreen`) | PF-06 | Partial | Hero, Continue Watching, Recently Added (grouped per season) and the PMS's own recommendation hubs are built. Trending hero sources, personalized ranking and Discover rows on Home need Stage 4 providers. Android row order is not documented. |
-| Library home with All and Collections (`LibraryDestinationScreens`) | PF-07 | Partial | Overview from the PMS section hubs, All grid, Collections and collection pages are built. Pins wait for migration 003; the muted hero trailer needs playback (ADR-007). |
+| Library home with All and Collections (`LibraryDestinationScreens`) | PF-07 | Partial | Overview from the PMS section hubs, All grid, Collections and collection pages are built. Pins wait for migration 004; the muted hero trailer needs playback (ADR-007). |
 | Movie details (`MovieDetailScreen`) | PF-08 | Partial | Artwork, clear logo with text fallback, expandable synopsis, metadata, quality and audio badges, cast, extras, versions and similar titles are built. Continue and restart need playback. |
 | Series, season and episode details (`SeriesDetailScreen`) | PF-08 | Partial | Seasons, episode list with progress, next-up and watched states are built. Playback controls need ADR-007. |
 | Actor detail (`ActorDetailScreen`, `ActorDetailUseCase`) | PF-09 | Partial | Portrait and credits from the owner's libraries are built. The biography comes from Seerr `/person/{id}` (Stage 4). Provider trailers need playback. |
@@ -51,9 +51,9 @@
 | Actor credits from the libraries | PF-09 | Complete | Movie and series libraries are searched in parallel; one failing library does not hide the others. |
 | Library grids with paging, sort, genre, unwatched and alphabet | PF-07 | Complete | Repeated items are dropped while paging. Live check S2. |
 | Collections and collection detail | PF-07 | Complete | Live check S2. |
-| Library pins per server and profile | PF-07 | Blocked | Needs schema migration 003, planned after the Stage 1 live checks L0–L5 pass. |
+| Library pins per server and profile | PF-07 | Blocked | Needs schema migration 004 (003 holds the saved Requests connection), planned after the Stage 1 live checks L0–L5 pass. |
 | Context actions watched, unwatched, remove from Continue Watching, go to series or season | PF-10 | Complete | Live check S4. |
-| Seerr endpoint, LAN HTTP policy, connection test, Plex SSO, session | PF-12 | Partial | Built and tested under ADR-006: endpoint classification, consent for the exact endpoint, pinned private HTTP with a fresh DNS check per request, no redirects, `/status`, Plex sign-in, `/auth/me`, logout, re-sign-in on 401, profile switching. Open: keeping the connection after a restart (needs storage and a migration; owner decision). |
+| Seerr endpoint, LAN HTTP policy, connection test, Plex SSO, session | PF-12 | Partial | Built and tested under ADR-006: endpoint classification, consent for the exact endpoint, pinned private HTTP with a fresh DNS check per request, no redirects, `/status`, Plex sign-in, `/auth/me`, logout, re-sign-in on 401, profile switching. The endpoint, its confirmation and each profile's session are kept across restarts with DPAPI (migration 003, owner decision 2026-12-12); live checks R13–R16 pending. |
 | Requests, request status and exact TMDB matching | PF-13, PF-14 | Partial | Exact matching, request status per title and season, film and season requests with 201, 202, 403 and 409 handled, and unclear sends are built and tested offline. Live checks R4–R8 pending. |
 | Trending sources Seerr and Plex Discover, Plex online metadata, TMDB artwork | PF-19 | Partial | Seerr first, Plex Discover as fallback (owner decision 2026-12-12) on Discover and the Home hero, and TMDB artwork through the `art` protocol are built and tested offline. The Plex Discover answer is unverified. Plex online metadata is not built. |
 | Playback, tracks, subtitles, timeline, skip and autoplay | PF-15–PF-17 | Blocked | ADR-007. |
@@ -93,7 +93,7 @@ Counted per PF row, by its weakest part that is in scope today.
 | --- | --- |
 | Complete (live check pending) | PF-01, PF-02, PF-03, PF-10 |
 | Partial | PF-04, PF-05, PF-06, PF-07, PF-08, PF-09, PF-11, PF-12, PF-13, PF-14, PF-18, PF-19 |
-| Blocked | PF-15, PF-16, PF-17 (approval of ADR-007); library pins in PF-07 (migration 003 after the Stage 1 live checks) |
+| Blocked | PF-15, PF-16, PF-17 (approval of ADR-007); library pins in PF-07 (migration 004 after the Stage 1 live checks) |
 
 ## Details that need the Android source
 

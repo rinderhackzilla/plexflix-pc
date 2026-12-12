@@ -147,9 +147,10 @@ fn seerr_endpoint(url: String) -> seerr::Assessment {
     seerr::assess(&url)
 }
 
+/// The Requests state; reads a saved connection and resumes its session.
 #[tauri::command]
-fn seerr_status(app: State<'_, App>) -> SeerrSnapshot {
-    app.seerr_snapshot()
+async fn seerr_status(app: State<'_, App>) -> Result<SeerrSnapshot> {
+    Ok(app.seerr_status().await)
 }
 
 /// Tests the address, then signs in to Requests with the active Plex profile.

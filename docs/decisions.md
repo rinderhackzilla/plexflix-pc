@@ -50,7 +50,7 @@ ADRs 001–003, 005–006 and 008 are accepted. ADR-003 is narrowed by ADR-008. 
 
 **Decision.** Use HTTPS by default with full certificate and hostname validation. Permit HTTP only for an explicitly configured private LAN endpoint after the user sees the cleartext warning and confirms the destination. Scope confirmation and credentials to that endpoint. Reject the entire DNS result if it includes any disallowed destination. Pin the selected address, dial it directly, verify the peer before credential transmission, and repeat resolution and validation on reconnect. Reject HTTPS-to-HTTP fallback and credentialed redirects.
 
-**Consequence.** An endpoint change requires fresh confirmation. Verification covers consent before credential transmission, endpoint isolation, reconnect with changed DNS, mixed public/private responses, redirects, public HTTP rejection and invalid TLS. This option applies only to Seerr. [Seerr API](https://docs.seerr.dev/api/seerr-api/)
+**Consequence.** An endpoint change requires fresh confirmation. *Owner decision 2026-12-12:* the confirmed endpoint, its confirmation and each profile's session cookie are kept across restarts with current-user DPAPI; a saved endpoint is assessed again before any request. Verification covers consent before credential transmission, endpoint isolation, reconnect with changed DNS, mixed public/private responses, redirects, public HTTP rejection and invalid TLS. This option applies only to Seerr. [Seerr API](https://docs.seerr.dev/api/seerr-api/)
 
 ## ADR-007 · Proposed Windows playback architecture
 

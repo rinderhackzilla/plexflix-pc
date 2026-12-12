@@ -1,11 +1,12 @@
 # Stage 4 requests and trending
 
-**Status: in progress.** Started 2026-12-11 on branch `stage1-closeout` by the owner's work order "Stage 4: Seerr-Anfragen und Trends umsetzen" (PF-14, PF-19). Nothing here is accepted until the live checks below pass on the owner's PC. Seerr/Jellyseerr is part of the scope; Trakt is not. Playback (PF-15–PF-17, ADR-007) and library pins (migration 003) are not touched.
+**Status: in progress.** Started 2026-12-11 on branch `stage1-closeout` by the owner's work order "Stage 4: Seerr-Anfragen und Trends umsetzen" (PF-14, PF-19). Nothing here is accepted until the live checks below pass on the owner's PC. Seerr/Jellyseerr is part of the scope; Trakt is not. Playback (PF-15–PF-17, ADR-007) and library pins are not touched. Migration 003 holds the saved Requests connection (owner decision 2026-12-12), so library pins move to migration 004.
 
 ## Delivered so far
 
-- **Seerr transport (ADR-006).** `seerr.rs` talks to the configured endpoint only. HTTPS uses full certificate validation. Private HTTP needs the confirmation for exactly that normalized endpoint, every time it is connected. For HTTP every request resolves the host again, rejects the whole answer if any address is not private, pins the connection to the checked addresses (no proxy, no pooled connection, HTTP/1.1) and checks that the peer is one of them. Redirects are never followed, there is no HTTPS→HTTP fallback and no new exception. A base path such as `https://example.com/seerr` is kept below.
-- **Connection (PF-12 part).** Settings > Connections checks the address, shows the cleartext warning and confirmation for private HTTP, then connects: `GET /api/v1/status`, `POST /api/v1/auth/plex` with the active Plex profile's credential, and `GET /api/v1/auth/me` to validate the session. Disconnect calls `/auth/logout` and forgets everything. The session cookie stays in Rust memory (zeroized), never reaches the WebView and is not written to disk. A 401 signs in again once; another profile or server signs in with its own credential; results from a previous profile are discarded. Signing out of Plex forgets the Requests connection.
+- **Seerr transport (ADR-006).** `seerr.rs` talks to the configured endpoint only. HTTPS uses full certificate validation. Private HTTP needs the confirmation for exactly that normalized endpoint; it is saved with that endpoint, and any other endpoint needs a fresh confirmation. For HTTP every request resolves the host again, rejects the whole answer if any address is not private, pins the connection to the checked addresses (no proxy, no pooled connection, HTTP/1.1) and checks that the peer is one of them. Redirects are never followed, there is no HTTPS→HTTP fallback and no new exception. A base path such as `https://example.com/seerr` is kept below.
+- **Connection (PF-12 part).** Settings > Connections checks the address, shows the cleartext warning and confirmation for private HTTP, then connects: `GET /api/v1/status`, `POST /api/v1/auth/plex` with the active Plex profile's credential, and `GET /api/v1/auth/me` to validate the session. The cookie never reaches the WebView. A 401 signs in again once; another profile or server signs in with its own credential; results from a previous profile are discarded. Signing out of Plex forgets the Requests connection.
+- **Saved connection (PF-12, owner decision 2026-12-12).** Migration 003 keeps, per Plex account, the endpoint with its cleartext confirmation as one DPAPI blob, and per Plex profile its session cookie, also DPAPI-protected. After a restart the saved endpoint is checked by the same rules as a newly entered one; a cleartext endpoint is used only with the confirmation saved for exactly that endpoint, and nothing is sent before that check. A saved cookie is checked with `/auth/me`; when Seerr declines it, it is deleted and the profile signs in again, and the new cookie is saved. Another Plex account does not see the connection. Disconnect calls `/auth/logout` and deletes the saved endpoint and all its sessions; signing out of Plex deletes every saved Requests connection. Opening Settings > Connections reads the saved connection and resumes its session, so it shows whether the connection still works.
 - **Trending (PF-19).** As the owner decided on 2026-12-12: Seerr first; Plex Discover (`discover.provider.plex.tv/hubs/promoted`) when Requests is not connected, fails or has no trending titles. Plex Discover titles are used only with a TMDB id, so they can be matched to the Plex catalog and requested; each appears once. When both sources fail, the Seerr error is shown if Requests is connected, else the Plex Discover error. The source is named when it is Plex Discover.
 - **Discover (PF-13).** Trending hero (the first trending title with a backdrop), Trending, Popular films and My Requests, in the app language. Each row loads and fails on its own. Without a Requests connection Trending still comes from Plex Discover, and Popular films and My Requests say that Requests is not connected and link to the settings.
 - **Home hero (PF-06, PF-19).** Trending first (same order), then the local choice (first started title with a backdrop, else the newest one) when no trending title has a backdrop or both sources fail. The hero waits for trending; the rows below load on their own.
@@ -23,7 +24,7 @@ The Android source was **not available** for this stage; the owner's Android pro
 
 | Point | Documented Android behavior | Windows | Open |
 | --- | --- | --- | --- |
-| Seerr sign-in | URL, `/status`, `/auth/plex` with the active Plex token, cookie session, `/auth/me`, `/auth/logout`; 401 expires the session | Same | Session restore after a restart (needs storage, see decisions) |
+| Seerr sign-in | URL, `/status`, `/auth/plex` with the active Plex token, cookie session, `/auth/me`, `/auth/logout`; 401 expires the session | Same; the endpoint and each profile's session are kept across restarts (DPAPI) | Whether Android checks a saved session again in the same way |
 | Discover rows | Trending hero, popular films, My Requests (`DiscoverScreens`) | Same three, plus the trending titles as a row under the hero | Whether Android's hero is one title or a carousel, and whether trending also has a row |
 | Content language | Several calls hard-code German | The app language (German for the owner) | — |
 | Request detail | Artwork, cast, similar, per-season selection, compact confirmation (`SeerrDetailScreen`) | Same | Cast links to a Seerr person page (`/person/{id}`) are not built |
@@ -43,21 +44,30 @@ The Android source was **not available** for this stage; the owner's Android pro
 ## Owner decisions
 
 - **2026-12-12, trending order:** "Seerr zuerst". Plex Discover steps in when Seerr is missing, fails or has nothing; the local hero is the last fallback.
+- **2026-12-12, saved connection:** "Ja, speichern". The endpoint, the HTTP confirmation and the session are kept with DPAPI. The owner approved this as migration 004; it is numbered 003 because a migration cannot be applied after a later one, and library pins, which have no migration yet, take 004.
 
 ## Decisions needed from the owner
 
-1. **Keep the Requests connection after a restart.** Android stores the session. Storing the endpoint, the HTTP consent and the session cookie (DPAPI) needs a schema migration, and 003 is reserved for library pins. Until decided, the connection lasts until Plexflix closes.
+None open for this stage.
 
 ## Verification
 
-Run on Linux in the cloud on 2026-12-11; no Windows build, WebView, PMS, Seerr or Plex Discover was available.
+Run on Linux in the cloud on 2026-12-12; no Windows build, WebView, PMS, Seerr or Plex Discover was available.
 
-- Rust: 51 offline tests pass (13 Seerr transport and parsing, 6 request and trending flows, including every fallback step), `cargo fmt --check` clean, Clippy for `x86_64-pc-windows-msvc` with `-D warnings` clean (type and lint check only, not a Windows build).
+- Rust: 54 offline tests pass (13 Seerr transport and parsing, 8 request and trending flows including every fallback step, a restart with a saved and a declined session, and the checks of a saved endpoint; a migration test from schema 2), DPAPI replaced by a test stand-in on Linux, `cargo fmt --check` clean, Clippy for `x86_64-pc-windows-msvc` with `-D warnings` clean (type and lint check only, not a Windows build).
 - Frontend: 12 Node tests pass (including request status badges and season selection), `tsc --noEmit` clean, `vite build` succeeds.
 
 ## Live checks
 
 On the owner's PC with a running Seerr or Jellyseerr. None of these has been run.
+
+This build upgrades the app database to schema 3 on its first start, and earlier builds cannot open a schema-3 database. Keep a copy first, as for Stage 1:
+
+```powershell
+$backup = Join-Path $env:LOCALAPPDATA ("plexflix-backup-" + (Get-Date -Format yyyyMMddHHmmss))
+New-Item -ItemType Directory $backup | Out-Null
+Copy-Item "$env:LOCALAPPDATA\app.plexflix.desktop\plexflix.db*" $backup
+```
 
 | Check | Steps | Expected |
 | --- | --- | --- |
@@ -73,3 +83,7 @@ On the owner's PC with a running Seerr or Jellyseerr. None of these has been run
 | R10 | Switch the Plex profile and open Discover. | Signs in again as the new profile; no data of the previous one. |
 | R11 | Disconnect Requests, open Home and Discover. | Trending from Plex Discover (named on Discover); Popular films and My Requests say Requests is not connected. |
 | R12 | Connect Requests, open Home. | The Home hero is a Seerr trending title; with Seerr stopped it comes from Plex Discover, and with no network from the local choice. |
+| R13 | Connect Requests, close Plexflix, start it again, open Discover and Settings > Connections. | Discover loads without connecting again; Settings shows connected as the profile's user. The earlier Stage 1 data (profile, server) is still there. |
+| R14 | Log out the session in Seerr's own web interface (or restart Seerr), then open Discover in Plexflix. | Plexflix signs in again by itself; no error. |
+| R15 | Disconnect in Settings, restart Plexflix. | Requests is not connected; Popular films and My Requests ask to connect. |
+| R16 | Connect, sign out of Plex, sign in again. | Requests is not connected. |

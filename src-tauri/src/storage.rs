@@ -20,7 +20,7 @@ impl Store {
         let mut connection = Connection::open(path)?;
         let tx = connection.transaction()?;
         let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 2 {
+        if version > 3 {
             return Err("unsupported database schema version".into());
         }
         if version < 1 {
@@ -29,7 +29,10 @@ impl Store {
         if version < 2 {
             tx.execute_batch(include_str!("../migrations/002-remembered-profile.sql"))?;
         }
-        tx.pragma_update(None, "user_version", 2)?;
+        if version < 3 {
+            tx.execute_batch(include_str!("../migrations/003-seerr-connection.sql"))?;
+        }
+        tx.pragma_update(None, "user_version", 3)?;
         tx.commit()?;
         Ok(Self(Mutex::new(connection)))
     }
@@ -147,6 +150,124 @@ impl Store {
         connection.execute("DELETE FROM remembered_profile", [])?;
         Ok(())
     }
+
+    /// The saved Requests endpoint of a Plex account and whether its
+    /// cleartext connection was confirmed.
+    pub(crate) fn seerr_connection(&self, account: &str) -> Result<Option<SavedSeerr>> {
+        let connection = self.0.lock().map_err(|_| "database unavailable")?;
+        let bytes: Option<Vec<u8>> = connection
+            .query_row(
+                "SELECT protected_endpoint FROM seerr_connection WHERE account_id = ?1",
+                params![account],
+                |row| row.get(0),
+            )
+            .optional()?;
+        bytes
+            .map(|value| Ok(serde_json::from_slice(&dpapi(&value, false)?)?))
+            .transpose()
+    }
+
+    /// Saves the Requests endpoint of a Plex account, or forgets it with
+    /// `None`. Either way the saved sessions of that account are removed,
+    /// because they belong to the previous endpoint.
+    pub(crate) fn set_seerr_connection(
+        &self,
+        account: &str,
+        saved: Option<&SavedSeerr>,
+    ) -> Result<()> {
+        let ciphertext = saved
+            .map(|saved| -> Result<_> {
+                let plaintext = Zeroizing::new(serde_json::to_vec(saved)?);
+                dpapi(&plaintext, true)
+            })
+            .transpose()?;
+        let mut connection = self.0.lock().map_err(|_| "database unavailable")?;
+        let tx = connection.transaction()?;
+        tx.execute(
+            "DELETE FROM seerr_session WHERE account_id = ?1",
+            params![account],
+        )?;
+        match ciphertext {
+            Some(ciphertext) => tx.execute(
+                "INSERT INTO seerr_connection VALUES (?1, ?2)
+                 ON CONFLICT(account_id) DO UPDATE SET protected_endpoint = excluded.protected_endpoint",
+                params![account, ciphertext.as_slice()],
+            )?,
+            None => tx.execute(
+                "DELETE FROM seerr_connection WHERE account_id = ?1",
+                params![account],
+            )?,
+        };
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn seerr_session(
+        &self,
+        account: &str,
+        profile: &str,
+    ) -> Result<Option<Zeroizing<String>>> {
+        let connection = self.0.lock().map_err(|_| "database unavailable")?;
+        let bytes: Option<Vec<u8>> = connection
+            .query_row(
+                "SELECT protected_cookie FROM seerr_session WHERE account_id = ?1 AND profile_id = ?2",
+                params![account, profile],
+                |row| row.get(0),
+            )
+            .optional()?;
+        bytes
+            .map(|value| {
+                let plaintext = dpapi(&value, false)?;
+                Ok(Zeroizing::new(std::str::from_utf8(&plaintext)?.to_owned()))
+            })
+            .transpose()
+    }
+
+    /// Saves the Requests session cookie of a profile, or forgets it with
+    /// `None`. A cookie is saved only while the account has an endpoint.
+    pub(crate) fn set_seerr_session(
+        &self,
+        account: &str,
+        profile: &str,
+        cookie: Option<&str>,
+    ) -> Result<()> {
+        let ciphertext = cookie
+            .map(|cookie| dpapi(cookie.as_bytes(), true))
+            .transpose()?;
+        let connection = self.0.lock().map_err(|_| "database unavailable")?;
+        match ciphertext {
+            Some(ciphertext) => connection.execute(
+                "INSERT INTO seerr_session
+                 SELECT ?1, ?2, ?3 WHERE EXISTS
+                     (SELECT 1 FROM seerr_connection WHERE account_id = ?1)
+                 ON CONFLICT(account_id, profile_id) DO UPDATE SET protected_cookie = excluded.protected_cookie",
+                params![account, profile, ciphertext.as_slice()],
+            )?,
+            None => connection.execute(
+                "DELETE FROM seerr_session WHERE account_id = ?1 AND profile_id = ?2",
+                params![account, profile],
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Forgets every saved Requests endpoint and session (Plex sign-out).
+    pub(crate) fn forget_seerr(&self) -> Result<()> {
+        let mut connection = self.0.lock().map_err(|_| "database unavailable")?;
+        let tx = connection.transaction()?;
+        tx.execute("DELETE FROM seerr_session", [])?;
+        tx.execute("DELETE FROM seerr_connection", [])?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+/// A saved Requests endpoint. `confirmed` records the cleartext warning the
+/// user confirmed for exactly this endpoint (ADR-006).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SavedSeerr {
+    pub endpoint: String,
+    pub confirmed: bool,
 }
 
 fn dpapi(input: &[u8], protect: bool) -> Result<Zeroizing<Vec<u8>>> {
@@ -272,6 +393,117 @@ mod tests {
             store.forget_remembered_profiles().unwrap();
             assert!(store.remembered_profile("account-c").unwrap().is_none());
         }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn version_two_database_keeps_requests_connections_per_account_and_profile() {
+        let path = std::env::temp_dir().join(format!("plexflix-{}.db", Uuid::new_v4()));
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(include_str!("../migrations/001-foundation.sql"))
+                .unwrap();
+            connection
+                .execute_batch(include_str!("../migrations/002-remembered-profile.sql"))
+                .unwrap();
+            connection.pragma_update(None, "user_version", 2).unwrap();
+            connection
+                .execute(
+                    "INSERT INTO remembered_profile VALUES ('account-a', 'profile-a')",
+                    [],
+                )
+                .unwrap();
+        }
+        let saved = SavedSeerr {
+            endpoint: "http://192.168.1.20:5055/".into(),
+            confirmed: true,
+        };
+        {
+            let store = Store::open(&path).unwrap();
+            // Earlier data is kept.
+            assert_eq!(
+                store.remembered_profile("account-a").unwrap().as_deref(),
+                Some("profile-a")
+            );
+            // No session without an endpoint.
+            store
+                .set_seerr_session("account-a", "profile-a", Some("connect.sid=orphan"))
+                .unwrap();
+            assert!(
+                store
+                    .seerr_session("account-a", "profile-a")
+                    .unwrap()
+                    .is_none()
+            );
+            store
+                .set_seerr_connection("account-a", Some(&saved))
+                .unwrap();
+            store
+                .set_seerr_session("account-a", "profile-a", Some("connect.sid=first"))
+                .unwrap();
+            store
+                .set_seerr_session("account-a", "profile-b", Some("connect.sid=second"))
+                .unwrap();
+        }
+        let bytes = std::fs::read(&path).unwrap();
+        for secret in ["connect.sid=first", "192.168.1.20"] {
+            assert!(
+                !bytes
+                    .windows(secret.len())
+                    .any(|window| window == secret.as_bytes())
+            );
+        }
+        {
+            let store = Store::open(&path).unwrap();
+            assert_eq!(
+                store.seerr_connection("account-a").unwrap(),
+                Some(saved.clone())
+            );
+            assert!(store.seerr_connection("account-b").unwrap().is_none());
+            assert_eq!(
+                store
+                    .seerr_session("account-a", "profile-b")
+                    .unwrap()
+                    .map(|cookie| cookie.to_string()),
+                Some("connect.sid=second".into())
+            );
+            store
+                .set_seerr_session("account-a", "profile-b", None)
+                .unwrap();
+            assert!(
+                store
+                    .seerr_session("account-a", "profile-b")
+                    .unwrap()
+                    .is_none()
+            );
+            // A new endpoint drops the sessions of the old one.
+            store
+                .set_seerr_connection("account-a", Some(&saved))
+                .unwrap();
+            assert!(
+                store
+                    .seerr_session("account-a", "profile-a")
+                    .unwrap()
+                    .is_none()
+            );
+            store
+                .set_seerr_session("account-a", "profile-a", Some("connect.sid=third"))
+                .unwrap();
+            store.forget_seerr().unwrap();
+            assert!(store.seerr_connection("account-a").unwrap().is_none());
+            assert!(
+                store
+                    .seerr_session("account-a", "profile-a")
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        let version: u32 = Connection::open(&path)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 3);
         std::fs::remove_file(path).unwrap();
     }
 }

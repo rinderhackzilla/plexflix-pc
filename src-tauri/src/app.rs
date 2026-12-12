@@ -1019,7 +1019,7 @@ impl App {
         self.blocking(|store| store.forget_remembered_profiles())
             .await?;
         self.save_token(None).await?;
-        self.forget_seerr();
+        self.forget_seerr().await?;
         let mut session = self.state();
         session.reset();
         Ok(session.snapshot())

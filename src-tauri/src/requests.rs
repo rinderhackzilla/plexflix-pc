@@ -1,9 +1,11 @@
 //! Requests (Seerr/Jellyseerr) and trending for the app session: connection,
 //! Plex sign-in, Discover rows, title pages, requests and Plex Discover.
 //!
-//! The Seerr connection lives in memory for the running app. Each Seerr
-//! session belongs to the Plex profile that signed in; another profile or
-//! server signs in again with its own credential.
+//! The Seerr endpoint, its cleartext confirmation and each profile's session
+//! cookie are kept across restarts with DPAPI (owner decision 2026-12-12).
+//! A saved endpoint is checked by the same rules as a new one before use.
+//! Each Seerr session belongs to the Plex profile that signed in; another
+//! profile or server signs in again with its own credential.
 
 use std::{future::Future, pin::Pin, sync::Arc, time::Instant};
 
@@ -17,6 +19,7 @@ use crate::{
     catalog::{self, Hub},
     matching::{CatalogIndex, MediaKind, Presence},
     seerr::{self, Assessment, Client, Detail, Quota, RequestState, Submitted, Title},
+    storage::SavedSeerr,
 };
 
 /// How long an exact-match index of the Plex catalog is reused.
@@ -55,6 +58,8 @@ pub(super) struct SeerrState {
     consent: Option<Url>,
     version: Option<String>,
     session: Option<SeerrSession>,
+    /// The Plex account whose saved connection was read.
+    restored: Option<String>,
 }
 
 struct SeerrSession {
@@ -240,6 +245,64 @@ impl App {
         Ok((token, session.generation))
     }
 
+    /// The Plex account and profile a Requests connection is saved for,
+    /// read together with the generation it belongs to.
+    fn seerr_owner(&self, generation: u64) -> Result<Option<(String, String)>> {
+        let session = self.state();
+        if session.generation != generation {
+            return Err(failure("profileChanged"));
+        }
+        Ok(session.account.clone().zip(session.active_profile.clone()))
+    }
+
+    /// Reads the saved Requests endpoint of the signed-in Plex account once.
+    /// A saved endpoint is assessed like a new one; a cleartext endpoint is
+    /// used only with the confirmation saved for exactly that endpoint.
+    async fn restore_seerr(&self) {
+        let Some(account) = self.state().account.clone() else {
+            return;
+        };
+        if self.seerr_state().restored.as_deref() == Some(account.as_str()) {
+            return;
+        }
+        let _flow = self.seerr_flow.lock().await;
+        if self.seerr_state().restored.as_deref() == Some(account.as_str()) {
+            return;
+        }
+        let owner = account.clone();
+        let saved = self
+            .blocking(move |store| store.seerr_connection(&owner))
+            .await
+            .ok()
+            .flatten();
+        let endpoint = saved.and_then(|saved| {
+            let parse = |endpoint: &str| Url::parse(endpoint).ok();
+            match seerr::assess(&saved.endpoint) {
+                Assessment::Secure { endpoint } if endpoint == saved.endpoint => {
+                    Some((parse(&endpoint)?, None))
+                }
+                Assessment::PrivateHttp { endpoint, .. }
+                    if saved.confirmed && endpoint == saved.endpoint =>
+                {
+                    let url = parse(&endpoint)?;
+                    Some((url.clone(), Some(url)))
+                }
+                _ => None,
+            }
+        });
+        if self.state().account.as_deref() != Some(account.as_str()) {
+            return;
+        }
+        let (endpoint, consent) = endpoint.unzip();
+        *self.seerr_state() = SeerrState {
+            endpoint,
+            consent: consent.flatten(),
+            version: None,
+            session: None,
+            restored: Some(account),
+        };
+    }
+
     fn seerr_client(&self) -> Result<Arc<Client>> {
         let state = self.seerr_state();
         let endpoint = state
@@ -281,7 +344,46 @@ impl App {
         if current != generation {
             return Err(failure("profileChanged"));
         }
-        let (cookie, user) = client.sign_in(&token).await.map_err(seerr_failure)?;
+        let owner = self.seerr_owner(generation)?;
+        let saved = match owner.clone() {
+            Some((account, profile)) => self
+                .blocking(move |store| store.seerr_session(&account, &profile))
+                .await
+                .ok()
+                .flatten(),
+            None => None,
+        };
+        let resumed = match saved {
+            Some(cookie) => match client.me(&cookie).await {
+                Ok(user) => Some((cookie, user)),
+                // Seerr no longer accepts the saved session: sign in again.
+                Err(seerr::Error::Unauthorized) => {
+                    self.forget_saved_session(owner.clone()).await;
+                    None
+                }
+                Err(error) => return Err(seerr_failure(error)),
+            },
+            None => None,
+        };
+        let (cookie, user) = match resumed {
+            Some(resumed) => resumed,
+            None => {
+                let (cookie, user) = client.sign_in(&token).await.map_err(seerr_failure)?;
+                if let Some((account, profile)) = owner.clone() {
+                    let saved = cookie.clone();
+                    // A session that cannot be saved still works until Plexflix closes.
+                    let _ = self
+                        .blocking(move |store| {
+                            store.set_seerr_session(&account, &profile, Some(saved.as_str()))
+                        })
+                        .await;
+                }
+                (cookie, user)
+            }
+        };
+        if self.state().generation != generation {
+            return Err(failure("profileChanged"));
+        }
         let cookie = Arc::new(cookie);
         let mut state = self.seerr_state();
         // The endpoint was replaced or forgotten while signing in.
@@ -299,6 +401,14 @@ impl App {
             cookie,
             user: id,
         })
+    }
+
+    async fn forget_saved_session(&self, owner: Option<(String, String)>) {
+        if let Some((account, profile)) = owner {
+            let _ = self
+                .blocking(move |store| store.set_seerr_session(&account, &profile, None))
+                .await;
+        }
     }
 
     fn drop_seerr_session(&self, generation: u64) {
@@ -319,10 +429,14 @@ impl App {
         F: Fn(Call) -> Fut,
         Fut: Future<Output = seerr::Result<T>>,
     {
+        self.restore_seerr().await;
         let generation = self.state().generation;
         let result = match call(self.seerr_call(generation).await?).await {
             Err(seerr::Error::Unauthorized) => {
                 self.drop_seerr_session(generation);
+                if let Ok(owner) = self.seerr_owner(generation) {
+                    self.forget_saved_session(owner).await;
+                }
                 call(self.seerr_call(generation).await?).await
             }
             result => result,
@@ -352,9 +466,28 @@ impl App {
         }
     }
 
+    /// The Requests state for the settings page. A saved connection is read
+    /// and its session resumed, so the page shows whether it still works.
+    pub(crate) async fn seerr_status(&self) -> SeerrSnapshot {
+        self.restore_seerr().await;
+        if let Ok(client) = self.seerr_client() {
+            let generation = self.state().generation;
+            let version = client.status().await;
+            let _ = self.seerr_call(generation).await;
+            if let Ok(version) = version {
+                let mut state = self.seerr_state();
+                if state.endpoint.as_ref() == Some(client.endpoint()) {
+                    state.version = Some(version);
+                }
+            }
+        }
+        self.seerr_snapshot()
+    }
+
     /// Tests the endpoint without credentials, signs in with Plex and checks
-    /// the session. The endpoint is kept only when all three succeed. Private HTTP needs `confirm`
-    /// for this exact endpoint, every time it is connected.
+    /// the session. The endpoint is kept, and saved for the Plex account, only
+    /// when all three succeed. Private HTTP needs `confirm` for this exact
+    /// endpoint; the confirmation is saved with it and holds only for it.
     pub(crate) async fn seerr_connect(
         &self,
         address: String,
@@ -381,6 +514,22 @@ impl App {
         if self.state().generation != generation {
             return Err(failure("profileChanged"));
         }
+        let owner = self.seerr_owner(generation)?;
+        if let Some((account, profile)) = owner.clone() {
+            let saved = SavedSeerr {
+                endpoint: client.endpoint().as_str().to_owned(),
+                confirmed: consent.is_some(),
+            };
+            let session = cookie.clone();
+            self.blocking(move |store| {
+                store.set_seerr_connection(&account, Some(&saved))?;
+                store.set_seerr_session(&account, &profile, Some(session.as_str()))
+            })
+            .await?;
+        }
+        if self.state().generation != generation {
+            return Err(failure("profileChanged"));
+        }
         *self.seerr_state() = SeerrState {
             endpoint: Some(client.endpoint().clone()),
             consent: consent.map(|_| client.endpoint().clone()),
@@ -390,25 +539,54 @@ impl App {
                 user,
                 generation,
             }),
+            restored: owner.map(|(account, _)| account),
         };
         Ok(self.seerr_snapshot())
     }
 
-    /// Ends the Seerr session and forgets the endpoint and its confirmation.
+    /// Ends the Seerr session and forgets the endpoint, its confirmation and
+    /// the saved sessions of the Plex account, on this PC as well.
     pub(crate) async fn seerr_disconnect(&self) -> Result<SeerrSnapshot> {
+        self.restore_seerr().await;
         let _flow = self.seerr_flow.lock().await;
         let client = self.seerr_client().ok();
-        let state = std::mem::take(&mut *self.seerr_state());
-        if let (Some(client), Some(session)) = (client, state.session) {
+        let generation = self.state().generation;
+        let owner = self.seerr_owner(generation)?;
+        let saved = match owner.clone() {
+            Some((account, profile)) => self
+                .blocking(move |store| store.seerr_session(&account, &profile))
+                .await
+                .ok()
+                .flatten(),
+            None => None,
+        };
+        if let Some((account, _)) = owner.clone() {
+            self.blocking(move |store| store.set_seerr_connection(&account, None))
+                .await?;
+        }
+        let state = std::mem::replace(
+            &mut *self.seerr_state(),
+            SeerrState {
+                restored: owner.map(|(account, _)| account),
+                ..SeerrState::default()
+            },
+        );
+        let cookie = state
+            .session
+            .map(|session| session.cookie)
+            .or_else(|| saved.map(Arc::new));
+        if let (Some(client), Some(cookie)) = (client, cookie) {
             // Best effort: the endpoint is forgotten either way.
-            let _ = client.sign_out(&session.cookie).await;
+            let _ = client.sign_out(&cookie).await;
         }
         Ok(self.seerr_snapshot())
     }
 
-    /// Forgets the Seerr connection when the Plex account signs out.
-    pub(super) fn forget_seerr(&self) {
+    /// Forgets the Seerr connection, here and on this PC, when the Plex
+    /// account signs out.
+    pub(super) async fn forget_seerr(&self) -> Result<()> {
         *self.seerr_state() = SeerrState::default();
+        self.blocking(|store| store.forget_seerr()).await
     }
 
     /// Exact-match index of the movie and series libraries (PF-13). Absence
@@ -523,6 +701,7 @@ impl App {
     pub(crate) async fn seerr_discover(&self, language: String) -> Result<Discover> {
         let language = content_language(&language);
         // Without a Requests connection only the trending row has a source.
+        self.restore_seerr().await;
         let connected = self.seerr_client().is_ok();
         let not_connected = || async { Err(failure("seerrNotConfigured")) };
         let (((source, trending), popular, requests), index) = join(
@@ -640,6 +819,7 @@ impl App {
         if query.is_empty() || query.chars().count() > 200 {
             return Ok(Vec::new());
         }
+        self.restore_seerr().await;
         self.seerr_client()?;
         let language = content_language(&language);
         let query = &query;
@@ -675,6 +855,7 @@ impl App {
         &self,
         language: &'static str,
     ) -> (Option<&'static str>, Result<Vec<Title>>) {
+        self.restore_seerr().await;
         let seerr = if self.seerr_client().is_ok() {
             Some(
                 self.with_seerr(move |call| async move {
@@ -957,7 +1138,7 @@ mod tests {
         assert!(seen[4].ends_with(r#"{"authToken":"profile-credential"}"#));
         assert!(lines[6].starts_with("POST /api/v1/auth/plex "));
         drop(seen);
-        app.forget_seerr();
+        tauri::async_runtime::block_on(app.forget_seerr()).unwrap();
         assert_eq!(app.seerr_snapshot().endpoint, None);
         remove(app, folder);
     }
@@ -985,6 +1166,191 @@ mod tests {
             let person = app.seerr_title("person".into(), 1, "en".into()).await;
             assert_eq!(person.err().map(|error| error.code), Some("invalidRequest"));
         });
+        remove(app, folder);
+    }
+
+    /// The app as it starts again: the same database, the account signed in.
+    fn reopen(folder: &std::path::Path) -> App {
+        let mut app = App::open(folder).expect("reopen fixture");
+        app.promoted = Arc::new(discover_offline);
+        {
+            let mut session = app.state();
+            session.token = Some(Zeroizing::new("account-credential".into()));
+            session.account = Some("account-a".into());
+            session.active_profile = Some("primary".into());
+        }
+        app
+    }
+
+    fn first_lines(mock: &crate::seerr::testing::Mock) -> Vec<String> {
+        mock.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|request| request.lines().next().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_connection_and_session_survive_a_restart() {
+        let [signed, me] = signed_in();
+        let mock = serve(vec![
+            reply("200 OK", &[], r#"{"version":"2.7.3"}"#),
+            signed.clone(),
+            me.clone(),
+            // After the restart: status, the saved session is accepted, search.
+            reply("200 OK", &[], r#"{"version":"2.7.3"}"#),
+            me,
+            reply("200 OK", &[], FOUND),
+            // Next restart: Seerr declines the saved session; one new sign-in.
+            reply("401 Unauthorized", &[], r#"{"message":"expired"}"#),
+            signed,
+            reply("200 OK", &[], FOUND),
+            // Disconnect signs the session out.
+            reply("204 No Content", &[], ""),
+        ]);
+        let (app, folder) = fixture();
+        drop(app);
+        let address = format!("http://{}", mock.address);
+        let app = reopen(&folder);
+        tauri::async_runtime::block_on(async {
+            app.seerr_connect(address.clone(), true).await.unwrap();
+        });
+        drop(app);
+        let bytes = std::fs::read(folder.join("plexflix.db")).unwrap();
+        for secret in ["connect.sid=first", address.as_str()] {
+            assert!(
+                !bytes
+                    .windows(secret.len())
+                    .any(|window| window == secret.as_bytes()),
+                "{secret} is stored unprotected"
+            );
+        }
+
+        let app = reopen(&folder);
+        tauri::async_runtime::block_on(async {
+            let status = app.seerr_status().await;
+            assert_eq!(
+                status.endpoint.as_deref(),
+                Some(format!("{address}/").as_str())
+            );
+            assert!(status.connected);
+            assert_eq!(status.user.as_deref(), Some("Joe"));
+            assert_eq!(status.version.as_deref(), Some("2.7.3"));
+            let found = app
+                .seerr_search("matrix".into(), "de".into())
+                .await
+                .unwrap();
+            assert_eq!(found[0].id, 603);
+        });
+        drop(app);
+
+        let app = reopen(&folder);
+        tauri::async_runtime::block_on(async {
+            let found = app
+                .seerr_search("matrix".into(), "de".into())
+                .await
+                .unwrap();
+            assert_eq!(found[0].id, 603);
+            assert!(app.seerr_snapshot().connected);
+        });
+        drop(app);
+
+        let app = reopen(&folder);
+        tauri::async_runtime::block_on(async {
+            let gone = app.seerr_disconnect().await.unwrap();
+            assert_eq!(gone.endpoint, None);
+        });
+        drop(app);
+        let app = reopen(&folder);
+        tauri::async_runtime::block_on(async {
+            assert_eq!(app.seerr_status().await.endpoint, None);
+        });
+
+        let lines = first_lines(&mock);
+        let seen = mock.seen.lock().unwrap();
+        assert_eq!(lines.len(), 10);
+        assert!(lines[4].starts_with("GET /api/v1/auth/me "));
+        assert!(seen[4].contains("connect.sid=first"));
+        assert!(lines[5].starts_with("GET /api/v1/search?"));
+        assert!(lines[6].starts_with("GET /api/v1/auth/me "));
+        assert!(lines[7].starts_with("POST /api/v1/auth/plex "));
+        assert!(lines[9].starts_with("POST /api/v1/auth/logout "));
+        drop(seen);
+        remove(app, folder);
+    }
+
+    #[test]
+    fn a_saved_endpoint_is_checked_like_a_new_one() {
+        let (app, folder) = fixture();
+        drop(app);
+        let app = reopen(&folder);
+        let save = |endpoint: &str, confirmed: bool| {
+            app.store
+                .set_seerr_connection(
+                    "account-a",
+                    Some(&SavedSeerr {
+                        endpoint: endpoint.into(),
+                        confirmed,
+                    }),
+                )
+                .unwrap();
+        };
+        // Cleartext without the saved confirmation, and public cleartext, are not used.
+        save("http://192.168.1.20:5055/", false);
+        tauri::async_runtime::block_on(async {
+            assert_eq!(app.seerr_status().await.endpoint, None);
+        });
+        drop(app);
+        let app = reopen(&folder);
+        app.store
+            .set_seerr_connection(
+                "account-a",
+                Some(&SavedSeerr {
+                    endpoint: "http://8.8.8.8:5055/".into(),
+                    confirmed: true,
+                }),
+            )
+            .unwrap();
+        tauri::async_runtime::block_on(async {
+            assert_eq!(app.seerr_status().await.endpoint, None);
+            let search = app.seerr_search("x".into(), "de".into()).await.err();
+            assert_eq!(search.map(|error| error.code), Some("seerrNotConfigured"));
+        });
+        drop(app);
+        // Another Plex account does not see this account's connection.
+        let app = reopen(&folder);
+        app.store
+            .set_seerr_connection(
+                "account-a",
+                Some(&SavedSeerr {
+                    endpoint: "https://requests.example.com/".into(),
+                    confirmed: false,
+                }),
+            )
+            .unwrap();
+        app.state().account = Some("account-b".into());
+        tauri::async_runtime::block_on(async {
+            assert_eq!(
+                app.seerr_discover("de".into())
+                    .await
+                    .unwrap()
+                    .popular
+                    .error
+                    .map(|error| error.code),
+                Some("seerrNotConfigured")
+            );
+        });
+        app.state().account = Some("account-a".into());
+        app.seerr_state().restored = None;
+        // Read without any call to the endpoint: saved, not yet signed in.
+        tauri::async_runtime::block_on(app.restore_seerr());
+        let status = app.seerr_snapshot();
+        assert_eq!(
+            status.endpoint.as_deref(),
+            Some("https://requests.example.com/")
+        );
+        assert!(!status.connected);
         remove(app, folder);
     }
 
